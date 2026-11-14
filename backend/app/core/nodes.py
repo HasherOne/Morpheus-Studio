@@ -1,10 +1,14 @@
 """Neural node catalogue. Step 1 ships the Test Synth and the Tensor-Core
-probe; AI nodes are registered as dormant placeholders until their step."""
+probe, Step 2 the Ollama-backed AI Lyricist; audio AI nodes are registered as
+dormant placeholders until Step 3."""
 from __future__ import annotations
 
+import threading
 import time
 from typing import Any
 
+from .. import config
+from ..services import ollama
 from .memory_manager import NeuralNode, NodeSpec, memory_manager
 from .torch_utils import fp8_dtype, get_torch
 
@@ -127,9 +131,91 @@ class PlannedNode(NeuralNode):
         raise RuntimeError(self.availability_reason())
 
 
+class LyricistNode(NeuralNode):
+    """Local LLM served by Ollama (GGUF Q4_K_M = 4-bit weights on Tensor Cores).
+
+    The weights live in the Ollama process, so the node drives the same
+    lifecycle through Ollama's API: ``load`` warms the model into VRAM,
+    ``unload`` evicts it with ``keep_alive=0`` and waits until Ollama reports
+    it gone, then the manager's purge runs as for any other node."""
+
+    spec = NodeSpec(
+        name="lyricist",
+        label="AI Lyricist",
+        description="LLM locale via Ollama: barre coerenti col sottogenere, rime interne, ad-libs e flow.",
+        model_id=config.LYRICIST_MODEL,
+        precision="int4",
+        est_vram_gb=6.0,
+        step=2,
+        tags=["llm", "text", "ollama"],
+    )
+    persistent_attrs = ("model", "_status", "_status_ts", "_probing")
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.model = config.LYRICIST_MODEL
+        self._status: tuple[bool, str | None] = (False, None)
+        self._status_ts = 0.0
+        self._probing = False
+
+    def _probe(self) -> None:
+        if ollama.version() is None:
+            status: tuple[bool, str | None] = (False, "Ollama non è in esecuzione (avvia l'app Ollama)")
+        else:
+            try:
+                ok = ollama.has_model(self.model)
+                status = (ok, None if ok else f"Modello {self.model} non scaricato")
+            except ollama.OllamaError as exc:
+                status = (False, str(exc))
+        self._status, self._status_ts = status, time.time()
+        self._probing = False
+
+    def status(self, force: bool = False) -> tuple[bool, str | None]:
+        """Ollama/model availability. ``force`` probes synchronously; otherwise a stale cache is
+        refreshed in a background thread so callers on the event loop never block on HTTP."""
+        if force or self._status_ts == 0.0:
+            self._probe()
+        elif time.time() - self._status_ts > 3.0 and not self._probing:
+            self._probing = True
+            threading.Thread(target=self._probe, daemon=True).start()
+        return self._status
+
+    @property
+    def available(self) -> bool:
+        return self.status()[0]
+
+    def availability_reason(self) -> str | None:
+        return self.status()[1]
+
+    def options(self, **extra: Any) -> dict[str, Any]:
+        opts: dict[str, Any] = {"num_ctx": config.LYRICIST_NUM_CTX}
+        if self.device != "cuda":
+            opts["num_gpu"] = 0  # not enough free VRAM: run on CPU instead of OOM
+        return {**opts, **extra}
+
+    def load(self) -> None:
+        from .telemetry import telemetry
+
+        self.spec.model_id = self.model
+        before = telemetry.vram_used_gb()
+        ollama.warm(self.model, self.options())
+        after = telemetry.vram_used_gb()
+        loaded = {m["name"]: m["vram_gb"] for m in ollama.loaded_models()}
+        self.external_vram_gb = loaded.get(self.model) or (
+            round(after - before, 2) if before is not None and after is not None else None
+        )
+
+    def write(self, messages: list[dict[str, str]], on_token, **opts: Any) -> tuple[str, dict[str, Any]]:
+        return ollama.chat(self.model, messages, self.options(**opts), on_token)
+
+    def unload(self) -> None:
+        try:
+            ollama.unload(self.model)
+        finally:
+            super().unload()
+
+
 PLANNED = [
-    NodeSpec("lyricist", "AI Lyricist", "LLM locale per barre, rime interne, ad-libs e flow.",
-             "meta-llama/Llama-3.1-8B-Instruct", "int4", 6.0, step=2, tags=["llm", "text"]),
     NodeSpec("beatmaker", "Beatmaker · MusicGen", "Strumentali ad alta fedeltà da prompt sonoro.",
              "facebook/musicgen-large", "fp16", 8.5, step=3, tags=["audio", "instrumental"]),
     NodeSpec("full_song", "Full Production · ACE-Step", "Traccia completa beat + voce rappata sul testo.",
@@ -142,5 +228,6 @@ PLANNED = [
 def register_all() -> None:
     memory_manager.register(TestSynthNode())
     memory_manager.register(TensorProbeNode())
+    memory_manager.register(LyricistNode())
     for spec in PLANNED:
         memory_manager.register(PlannedNode(spec))

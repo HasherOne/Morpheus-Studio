@@ -28,6 +28,7 @@ SUBSTYLES: dict[str, dict[str, Any]] = {
         "prompt": "90s New York boom bap, dusty vinyl, chopped soul sample, punchy acoustic kick, crispy snare, upright bass, MPC swing",
         "flow": "Flow on-beat, multisillabico, rime incrociate a fine barra, punchline sul 4.",
         "adlibs": ["uh", "yeah", "check it", "word"],
+        "syllables": [12, 16],
     },
     "drill": {
         "label": "Drill (UK/NY)",
@@ -44,6 +45,7 @@ SUBSTYLES: dict[str, dict[str, Any]] = {
         "prompt": "dark UK/NY drill, sliding 808 glides, triplet hi-hat bounce, syncopated snares, haunting piano and strings, cinematic",
         "flow": "Flow sincopato, terzine, pause prima dello snare, entry off-beat.",
         "adlibs": ["grr", "brr", "gang", "huh"],
+        "syllables": [10, 14],
     },
     "melodic_trap": {
         "label": "Melodic Trap",
@@ -60,6 +62,7 @@ SUBSTYLES: dict[str, dict[str, Any]] = {
         "prompt": "emotional melodic trap, guitar-like plucked arpeggios, ambient pads, rolling hi-hats, deep 808, spacey reverb",
         "flow": "Flow cantato con autotune, melodia sul ritornello, rime vocaliche lunghe.",
         "adlibs": ["yeah", "uh", "woah", "skrt"],
+        "syllables": [8, 12],
     },
     "rage_trap": {
         "label": "Hard / Rage Trap",
@@ -76,6 +79,7 @@ SUBSTYLES: dict[str, dict[str, Any]] = {
         "prompt": "hard rage trap, distorted supersaw synth leads, blown-out 808, aggressive hi-hats, mosh pit energy",
         "flow": "Flow aggressivo, frasi brevi e ripetute, ad-libs urlati, energia punk.",
         "adlibs": ["what", "yeah", "skrt", "slatt"],
+        "syllables": [6, 10],
     },
     "lofi": {
         "label": "Lo-Fi Hip-Hop",
@@ -92,6 +96,7 @@ SUBSTYLES: dict[str, dict[str, Any]] = {
         "prompt": "lo-fi hip hop, warm rhodes 7th chords, vinyl crackle, soft swung drums, mellow bass, tape saturation, rainy night",
         "flow": "Flow rilassato, laid-back dietro il beat, immagini introspettive.",
         "adlibs": ["mm", "yeah", "aye"],
+        "syllables": [10, 14],
     },
     "gfunk": {
         "label": "West Coast G-Funk",
@@ -108,6 +113,7 @@ SUBSTYLES: dict[str, dict[str, Any]] = {
         "prompt": "west coast g-funk, whiny portamento synth lead, talkbox, rubbery funk bassline, laid-back groove, 90s California",
         "flow": "Flow laid-back e melodico, storytelling, rime semplici ma groovy.",
         "adlibs": ["yeah", "uh-huh", "west side", "ha"],
+        "syllables": [10, 14],
     },
     "cloud_rap": {
         "label": "Cloud Rap",
@@ -124,6 +130,7 @@ SUBSTYLES: dict[str, dict[str, Any]] = {
         "prompt": "ethereal cloud rap, dreamy washed-out pads, reverb drenched vocal chops, slow 808, airy hazy atmosphere",
         "flow": "Flow etereo e trascinato, parole allungate, molto spazio tra le barre.",
         "adlibs": ["yeah", "ooh", "ay"],
+        "syllables": [6, 10],
     },
 }
 

@@ -56,3 +56,24 @@ class ExportRequest(BaseModel):
 
 class ProbeRequest(BaseModel):
     size_gb: float = Field(4.0, ge=0.25, le=12.0)
+
+
+class LyricsSectionIn(BaseModel):
+    name: str
+    type: Literal["intro", "verse", "chorus", "bridge", "outro"] = "verse"
+    text: str = ""
+    flow: str = ""
+
+
+class LyricsRequest(BaseModel):
+    settings: StyleSettings
+    sections: list[LyricsSectionIn]
+    targets: list[int] | None = None  # section indices to (re)write; None = all
+    theme: str = Field("", max_length=400)
+    language: Literal["it", "en"] = "it"
+    model: str | None = None
+    temperature: float = Field(0.9, ge=0.1, le=1.5)
+
+
+class PullRequest(BaseModel):
+    model: str = Field(..., min_length=1, max_length=120)

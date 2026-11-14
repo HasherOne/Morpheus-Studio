@@ -241,7 +241,11 @@ class NeuromorphicMemoryManager:
                 self._stage = "releasing VRAM"
                 self._emit(name, NodeState.RELEASING)
                 t2 = time.perf_counter()
-                if node.device == "cuda" and torch is not None:
+                external = getattr(node, "external_vram_gb", None)
+                if external is not None:
+                    # weights held by an external runtime (e.g. Ollama)
+                    rt.last_peak_vram_gb = round(external, 3)
+                elif node.device == "cuda" and torch is not None:
                     rt.last_peak_vram_gb = round(torch.cuda.max_memory_allocated() / _GB, 3)
                 try:
                     await run_in_threadpool(node.unload)

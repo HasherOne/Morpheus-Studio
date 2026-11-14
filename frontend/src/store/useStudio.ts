@@ -5,6 +5,7 @@ import type {
   Catalog,
   ChannelState,
   Job,
+  LyricistStatus,
   LyricsSection,
   NodeEvent,
   NodeInfo,
@@ -87,6 +88,13 @@ interface StudioState {
   exportMix: (fmt: 'wav' | 'mp3') => Promise<void>
 
   setLyrics: (sections: LyricsSection[]) => void
+  lyricist: LyricistStatus | null
+  lyricOpts: { model: string | null; theme: string; language: 'it' | 'en'; temperature: number }
+  writing: { job: string; targets: number[]; current: number | null; live: string } | null
+  refreshLyricist: () => Promise<void>
+  setLyricOpts: (patch: Partial<StudioState['lyricOpts']>) => void
+  generateLyrics: (targets?: number[]) => Promise<void>
+  pullModel: (model: string) => Promise<void>
   fireProbe: (sizeGb: number) => Promise<void>
 }
 
@@ -111,7 +119,7 @@ const defaultSettings: StyleSettings = {
 export function lyricsFromStructure(structure: Section[], existing: LyricsSection[]): LyricsSection[] {
   return structure.map((s, i) => {
     const match = existing.find((e) => e.name === s.name) ?? existing[i]
-    return { id: `${i}-${s.name}`, name: s.name, type: s.type, text: match?.text ?? '' }
+    return { id: `${i}-${s.name}`, name: s.name, type: s.type, text: match?.text ?? '', flow: match?.flow ?? '' }
   })
 }
 
@@ -159,12 +167,22 @@ export const useStudio = create<StudioState>((set, get) => {
         const { project } = job.result as { project: Project }
         await setProject(project)
         get().toast('Stems generati e caricati nella timeline', 'success')
+      } else if (job.kind === 'lyrics') {
+        const r = job.result as { sections: LyricsSection[]; tokens_per_s: number | null; model: string }
+        const p = get().project
+        if (p) set({ project: { ...p, lyrics: { sections: lyricsFromStructure(get().settings.structure, r.sections) } } })
+        set({ writing: null })
+        get().toast(`Testo scritto da ${r.model}${r.tokens_per_s ? ` · ${r.tokens_per_s} tok/s` : ''} · VRAM rilasciata`, 'success')
+      } else if (job.kind === 'lyricist_pull') {
+        get().toast('Modello scaricato', 'success')
+        void get().refreshLyricist()
       } else if (job.kind === 'tensor_probe') {
         set({ probeResult: job.result as Record<string, unknown> })
         get().toast('Tensor Core Probe completato: VRAM rilasciata', 'success')
       }
       setTimeout(() => get().activeJob?.id === job.id && set({ activeJob: null }), 1200)
     } else if (job.status === 'error') {
+      if (job.kind === 'lyrics') set({ writing: null })
       get().toast(job.error ?? 'Job fallito', 'error')
       setTimeout(() => get().activeJob?.id === job.id && set({ activeJob: null }), 2500)
     }
@@ -193,6 +211,19 @@ export const useStudio = create<StudioState>((set, get) => {
         set((s) => (s.telemetry ? { telemetry: { ...s.telemetry, stage: msg.stage, active_node: msg.node } } : {}))
       } else if (msg.type === 'job') {
         void handleJob(msg.job as Job)
+      } else if (msg.type === 'lyrics_stream' || msg.type === 'lyrics_section') {
+        const w = get().writing
+        if (!w || w.job !== msg.job) return
+        if (msg.type === 'lyrics_stream') {
+          set({ writing: { ...w, current: msg.section, live: msg.text } })
+        } else {
+          const p = get().project
+          if (p) {
+            const sections = p.lyrics.sections.map((s, i) => (i === msg.section ? { ...s, text: msg.text, flow: msg.flow } : s))
+            set({ project: { ...p, lyrics: { sections } } })
+          }
+          set({ writing: { ...w, current: null, live: '' } })
+        }
       } else if (msg.type === 'hello') {
         set({ nodes: msg.nodes.nodes })
       }
@@ -241,6 +272,9 @@ export const useStudio = create<StudioState>((set, get) => {
     activeJob: null,
     probeResult: null,
     bottomTab: 'mixer',
+    lyricist: null,
+    lyricOpts: { model: null, theme: '', language: 'it', temperature: 0.9 },
+    writing: null,
     toasts: [],
 
     init: async () => {
@@ -249,6 +283,13 @@ export const useStudio = create<StudioState>((set, get) => {
       set({ catalog, system, projects, settings: { ...defaultSettings, structure: catalog.default_structure } })
       get().applySubstyle('melodic_trap')
       await refreshNodes()
+      try {
+        const saved = JSON.parse(localStorage.getItem('morpheus:lyricOpts') ?? 'null')
+        if (saved) set({ lyricOpts: { ...get().lyricOpts, ...saved } })
+      } catch {
+        /* ignore */
+      }
+      void get().refreshLyricist()
       const last = localStorage.getItem('morpheus:lastProject')
       const target = projects.find((p) => p.id === last) ?? projects[0]
       if (target) {
@@ -419,6 +460,51 @@ export const useStudio = create<StudioState>((set, get) => {
       if (!p) return
       set({ project: { ...p, lyrics: { sections } } })
       persist({ lyrics: { sections } }, 'lyrics')
+    },
+    refreshLyricist: async () => {
+      try {
+        const lyricist = await api.lyricistStatus()
+        set({ lyricist })
+        if (!get().lyricOpts.model) set({ lyricOpts: { ...get().lyricOpts, model: lyricist.model } })
+      } catch {
+        set({ lyricist: null })
+      }
+    },
+    setLyricOpts: (patch) => {
+      const lyricOpts = { ...get().lyricOpts, ...patch }
+      set({ lyricOpts })
+      localStorage.setItem('morpheus:lyricOpts', JSON.stringify(lyricOpts))
+    },
+    generateLyrics: async (targets) => {
+      const p = get().project
+      if (!p || get().activeJob) return
+      const { settings, lyricOpts } = get()
+      const sections = lyricsFromStructure(settings.structure, p.lyrics.sections)
+      try {
+        const job = await api.generateLyrics(p.id, {
+          settings,
+          sections: sections.map(({ name, type, text, flow }) => ({ name, type, text, flow })),
+          targets: targets ?? null,
+          theme: lyricOpts.theme,
+          language: lyricOpts.language,
+          model: lyricOpts.model,
+          temperature: lyricOpts.temperature,
+        })
+        set({ writing: { job: job.id, targets: targets ?? sections.map((_, i) => i), current: null, live: '' } })
+        waitJob(job)
+      } catch (e) {
+        get().toast((e as Error).message, 'error')
+        void get().refreshLyricist()
+      }
+    },
+    pullModel: async (model) => {
+      if (get().activeJob) return
+      try {
+        waitJob(await api.pullModel(model))
+        get().toast(`Download di ${model} avviato…`)
+      } catch (e) {
+        get().toast((e as Error).message, 'error')
+      }
     },
     fireProbe: async (sizeGb) => {
       if (get().activeJob) return

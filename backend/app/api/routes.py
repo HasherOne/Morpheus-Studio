@@ -3,20 +3,32 @@ from __future__ import annotations
 import random
 import re
 import tempfile
+import time
 from pathlib import Path
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import Response
 from starlette.concurrency import run_in_threadpool
 
+from .. import config
+from ..core.events import bus
 from ..core.jobs import Job, jobs
 from ..core.memory_manager import memory_manager
 from ..core.telemetry import telemetry
 from ..core.torch_utils import configure_ada_lovelace
-from ..music import presets
+from ..music import lyricist, presets
 from ..music.synth import build_arrangement
-from ..services import mixdown, projects
-from .schemas import ExportRequest, GenerateRequest, ProbeRequest, ProjectCreate, ProjectUpdate, StyleSettings
+from ..services import mixdown, ollama, projects
+from .schemas import (
+    ExportRequest,
+    GenerateRequest,
+    LyricsRequest,
+    ProbeRequest,
+    ProjectCreate,
+    ProjectUpdate,
+    PullRequest,
+    StyleSettings,
+)
 
 router = APIRouter(prefix="/api")
 _TORCH_INFO: dict = {}
@@ -79,6 +91,133 @@ async def fire_probe(req: ProbeRequest) -> dict:
         return result
 
     return jobs.submit("tensor_probe", runner).public()
+
+
+# --------------------------------------------------------------- AI Lyricist
+@router.get("/lyricist/status")
+async def lyricist_status() -> dict:
+    node = memory_manager.get("lyricist")
+    ver = await run_in_threadpool(ollama.version)
+    models: list[dict] = []
+    loaded: list[dict] = []
+    if ver:
+        try:
+            models = await run_in_threadpool(ollama.list_models)
+            loaded = await run_in_threadpool(ollama.loaded_models)
+        except ollama.OllamaError:
+            pass
+    available, reason = await run_in_threadpool(node.status, True)
+    return {
+        "ollama": ver is not None,
+        "version": ver,
+        "host": config.OLLAMA_HOST,
+        "model": node.model,
+        "default_model": config.LYRICIST_MODEL,
+        "models": models,
+        "loaded": loaded,
+        "available": available,
+        "reason": reason,
+    }
+
+
+@router.post("/lyricist/pull")
+async def lyricist_pull(req: PullRequest) -> dict:
+    if not await run_in_threadpool(ollama.version):
+        raise HTTPException(400, "Ollama non è in esecuzione")
+
+    async def runner(job: Job):
+        loop_job = job
+
+        def progress(frac: float, status: str) -> None:
+            jobs.update(loop_job, frac, f"{req.model}: {status}")
+
+        await run_in_threadpool(ollama.pull, req.model, progress)
+        await run_in_threadpool(memory_manager.get("lyricist").status, True)
+        return {"model": req.model}
+
+    return jobs.submit("lyricist_pull", runner).public()
+
+
+@router.post("/projects/{pid}/lyrics/generate")
+async def generate_lyrics(pid: str, req: LyricsRequest) -> dict:
+    _project_or_404(pid)
+    node = memory_manager.get("lyricist")
+    previous = node.model
+    if req.model and req.model != node.model:
+        if memory_manager.active_node == "lyricist":
+            raise HTTPException(409, "AI Lyricist occupato")
+        node.model = req.model
+    available, reason = await run_in_threadpool(node.status, True)
+    if not available:
+        if req.model and node.model != previous:
+            node.model = previous
+            await run_in_threadpool(node.status, True)
+        raise HTTPException(400, reason or "AI Lyricist non disponibile")
+    settings = _settings_dict(req.settings)
+    structure = settings["structure"]
+    sections = [s.model_dump() for s in req.sections]
+    for i, sec in enumerate(structure):
+        if i >= len(sections):
+            sections.append({"name": sec["name"], "type": sec["type"], "text": "", "flow": ""})
+    targets = [i for i in (req.targets if req.targets is not None else range(len(structure))) if 0 <= i < len(structure)]
+    if not targets:
+        raise HTTPException(400, "Nessuna sezione da scrivere")
+    ctx = lyricist.SongContext(
+        substyle=settings["substyle"], genre=settings["genre"], bpm=settings["bpm"], key=settings["key"],
+        prompt=settings["prompt"] or presets.SUBSTYLES[settings["substyle"]]["prompt"],
+        theme=req.theme.strip(), language=req.language,
+        sections=[{**sections[i], "bars": structure[i]["bars"]} for i in range(len(structure))],
+    )
+
+    async def runner(job: Job):
+        jobs.update(job, 0.02, "risveglio AI Lyricist")
+        stats = {"tokens": 0, "seconds": 0.0}
+        async with memory_manager.activate("lyricist") as n:
+            for k, idx in enumerate(targets):
+                sec, bars = structure[idx], structure[idx]["bars"]
+                task = lyricist.SectionTask(idx, sec["name"], sec["type"], bars, ctx.sections[idx].get("text", ""))
+                label = f"scrivo {sec['name']} ({bars} barre)"
+                memory_manager.set_stage(label)
+                jobs.update(job, 0.05 + 0.9 * k / len(targets), label)
+                last = [0.0]
+
+                def on_token(text: str, idx: int = idx) -> None:
+                    now = time.monotonic()
+                    if now - last[0] > 0.08:
+                        last[0] = now
+                        bus.publish({"type": "lyrics_stream", "job": job.id, "project": pid, "section": idx,
+                                     "text": lyricist.live_preview(text)})
+
+                msgs = lyricist.messages(ctx, task)
+                lines: list[str] = []
+                flow = ""
+                for _ in range(2):
+                    raw, final = await run_in_threadpool(
+                        n.write, msgs, on_token,
+                        temperature=req.temperature, top_p=0.92, repeat_penalty=1.12, num_predict=48 * bars + 160,
+                    )
+                    stats["tokens"] += final.get("eval_count", 0)
+                    stats["seconds"] += final.get("eval_duration", 0) / 1e9
+                    lines, flow = lyricist.parse(raw, bars)
+                    if len(lines) >= max(1, bars // 2):
+                        break
+                    # off-format or refused: show the model its answer and ask again, once
+                    msgs = msgs + [{"role": "assistant", "content": raw}, {"role": "user", "content": lyricist.retry_prompt(ctx, task)}]
+                if not lines:
+                    raise RuntimeError(f"Il modello non ha prodotto barre valide per {sec['name']}: riprova o cambia modello")
+                ctx.sections[idx]["text"] = "\n".join(lines)
+                ctx.sections[idx]["flow"] = flow
+                bus.publish({"type": "lyrics_section", "job": job.id, "project": pid, "section": idx,
+                             "text": ctx.sections[idx]["text"], "flow": flow})
+            jobs.update(job, 0.97, "rilascio VRAM")
+        out = [{k: s.get(k, "") for k in ("name", "type", "text", "flow")} for s in ctx.sections]
+        p = projects.load(pid)
+        p["lyrics"] = {"sections": out}
+        projects.save(p)
+        tps = round(stats["tokens"] / stats["seconds"], 1) if stats["seconds"] else None
+        return {"sections": out, "targets": targets, "model": node.model, "tokens": stats["tokens"], "tokens_per_s": tps}
+
+    return jobs.submit("lyrics", runner).public()
 
 
 @router.get("/jobs/{job_id}")

@@ -18,3 +18,10 @@ VRAM_CEILING_FRACTION = float(os.environ.get("MORPHEUS_VRAM_CEILING", "0.92"))
 
 for _d in (DATA_DIR, PROJECTS_DIR, MODELS_DIR):
     _d.mkdir(parents=True, exist_ok=True)
+
+# AI Lyricist (Step 2): local LLM served by Ollama.
+OLLAMA_HOST = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
+if not OLLAMA_HOST.startswith("http"):
+    OLLAMA_HOST = f"http://{OLLAMA_HOST}"
+LYRICIST_MODEL = os.environ.get("MORPHEUS_LYRICIST_MODEL", "llama3.1:8b")
+LYRICIST_NUM_CTX = int(os.environ.get("MORPHEUS_LYRICIST_CTX", "4096"))

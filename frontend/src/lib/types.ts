@@ -18,6 +18,7 @@ export interface Substyle {
   prompt: string
   flow: string
   adlibs: string[]
+  syllables: [number, number]
   lead: string
   bass: string
   drums: string
@@ -66,6 +67,7 @@ export interface LyricsSection {
   name: string
   type: SectionType
   text: string
+  flow?: string
 }
 
 export interface Project {
@@ -175,4 +177,24 @@ export interface Job {
   message: string
   result: unknown
   error: string | null
+}
+
+export interface OllamaModel {
+  name: string
+  size_gb: number
+  family: string | null
+  params: string | null
+  quant: string | null
+}
+
+export interface LyricistStatus {
+  ollama: boolean
+  version: string | null
+  host: string
+  model: string
+  default_model: string
+  models: OllamaModel[]
+  loaded: { name: string; vram_gb: number }[]
+  available: boolean
+  reason: string | null
 }

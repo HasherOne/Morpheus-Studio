@@ -1,4 +1,16 @@
-import type { Catalog, ChannelState, Job, NodeEvent, NodeInfo, Project, ProjectSummary, StyleSettings, SystemInfo } from './types'
+import type {
+  Catalog,
+  ChannelState,
+  Job,
+  LyricistStatus,
+  LyricsSection,
+  NodeEvent,
+  NodeInfo,
+  Project,
+  ProjectSummary,
+  StyleSettings,
+  SystemInfo,
+} from './types'
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
@@ -26,6 +38,20 @@ export const api = {
   nodes: () => req<{ active: string | null; stage: string | null; nodes: NodeInfo[]; history: NodeEvent[] }>('/api/nodes'),
   fireProbe: (size_gb: number) => req<Job>('/api/nodes/tensor_probe/fire', { method: 'POST', body: json({ size_gb }) }),
   job: (id: string) => req<Job>(`/api/jobs/${id}`),
+  lyricistStatus: () => req<LyricistStatus>('/api/lyricist/status'),
+  pullModel: (model: string) => req<Job>('/api/lyricist/pull', { method: 'POST', body: json({ model }) }),
+  generateLyrics: (
+    id: string,
+    body: {
+      settings: StyleSettings
+      sections: Pick<LyricsSection, 'name' | 'type' | 'text' | 'flow'>[]
+      targets: number[] | null
+      theme: string
+      language: 'it' | 'en'
+      model: string | null
+      temperature: number
+    },
+  ) => req<Job>(`/api/projects/${id}/lyrics/generate`, { method: 'POST', body: json(body) }),
   projects: () => req<ProjectSummary[]>('/api/projects'),
   project: (id: string) => req<Project>(`/api/projects/${id}`),
   createProject: (name: string, settings: StyleSettings) =>

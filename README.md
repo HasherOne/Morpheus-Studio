@@ -41,8 +41,17 @@ frontend/src
 - Al boot: TF32 attivo, cuDNN benchmark attivo e un tetto VRAM per processo (`MORPHEUS_VRAM_CEILING`, default 0.92).
 - Gli eventi di ciclo di vita (loading / active / releasing / dormant) e la telemetria ogni 0,5 s arrivano alla UI via WebSocket.
 
+## AI Lyricist (Ollama, 100% locale)
+
+Richiede [Ollama](https://ollama.com) in esecuzione e il modello scaricato (`ollama pull llama3.1:8b`, oppure il pulsante *Scarica* nella UI).
+
+- Il nodo `lyricist` segue lo stesso ciclo del Memory Manager: warm-up del modello in VRAM → scrittura in streaming → `keep_alive=0` (Ollama scarica i pesi) → purge → *dormant*.
+- Genera tutto il brano o una singola sezione (*Rigenera*), con target di sillabe per sottostile, rime finali/interne, ad-libs e una riga `FLOW:` di interpretazione.
+- Nella UI si scelgono modello (tutti quelli installati in Ollama), tema, lingua (IT/EN) e creatività.
+- Variabili: `OLLAMA_HOST` (default `http://127.0.0.1:11434`), `MORPHEUS_LYRICIST_MODEL`, `MORPHEUS_LYRICIST_CTX`.
+
 ## Stato
 
 - [x] **Step 1**: architettura backend, memory manager, UI completa, stem di test procedurali per 7 sottostili, mixer, export
-- [ ] **Step 2**: AI Lyricist (Llama-3.1-8B-Instruct int4 / Ollama)
+- [x] **Step 2**: AI Lyricist locale via Ollama (default `llama3.1:8b`, GGUF Q4_K_M)
 - [ ] **Step 3**: MusicGen-Large, ACE-Step / YuE, separazione stem con Demucs

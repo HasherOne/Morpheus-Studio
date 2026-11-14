@@ -59,6 +59,15 @@ class HardwareTelemetry:
                 pass
         return info
 
+    def vram_used_gb(self) -> float | None:
+        if self._handle is None:
+            return None
+        with self._lock:
+            try:
+                return self._nvml.nvmlDeviceGetMemoryInfo(self._handle).used / _GB
+            except Exception:
+                return None
+
     def sample(self) -> dict[str, Any]:
         vm = psutil.virtual_memory()
         data: dict[str, Any] = {

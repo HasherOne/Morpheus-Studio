@@ -10,11 +10,14 @@ const ENGINES: { id: Engine; label: string; desc: string; step: number; modes: (
   { id: 'yue', label: 'YuE', desc: 'Song completa lyrics-to-song · int8', step: 3, modes: ['full'] },
 ]
 
+const JOB_LABELS: Record<string, string> = { generate: 'Generazione', lyrics: 'AI Lyricist', lyricist_pull: 'Download modello' }
+
 export function ProductionPanel() {
   const { engineChoice, setEngineChoice, mode, setMode, separateStems, setSeparateStems, generate, activeJob, importFile, project } =
     useStudio()
   const fileRef = useRef<HTMLInputElement>(null)
   const busy = !!activeJob && activeJob.status !== 'done' && activeJob.status !== 'error'
+  const generating = busy && activeJob?.kind === 'generate'
 
   return (
     <aside className="panel flex w-[290px] shrink-0 flex-col overflow-hidden">
@@ -88,16 +91,16 @@ export function ProductionPanel() {
           className="group relative w-full overflow-hidden rounded-xl border border-neon/70 bg-gradient-to-r from-neon-deep/70 via-neon/40 to-cyber/40 py-3 text-sm font-bold tracking-wider text-white shadow-neon transition hover:brightness-125 disabled:opacity-70"
         >
           <span className="relative z-10 flex items-center justify-center gap-2">
-            {busy ? <Loader2 size={16} className="animate-spin" /> : <Wand2 size={16} />}
-            {busy ? 'GENERAZIONE…' : mode === 'beat' ? 'GENERA BEAT' : 'GENERA TRACCIA'}
+            {generating ? <Loader2 size={16} className="animate-spin" /> : <Wand2 size={16} />}
+            {generating ? 'GENERAZIONE…' : mode === 'beat' ? 'GENERA BEAT' : 'GENERA TRACCIA'}
           </span>
-          {busy && <span className="absolute inset-y-0 w-1/3 animate-drift bg-gradient-to-r from-transparent via-white/25 to-transparent" />}
+          {generating && <span className="absolute inset-y-0 w-1/3 animate-drift bg-gradient-to-r from-transparent via-white/25 to-transparent" />}
         </button>
 
         {activeJob && (
           <div className="rounded-xl border border-edge bg-abyss p-3">
             <div className="flex items-center justify-between text-[11px]">
-              <span className="font-semibold text-slate-200">{activeJob.kind === 'generate' ? 'Generazione' : 'Diagnostica'}</span>
+              <span className="font-semibold text-slate-200">{JOB_LABELS[activeJob.kind] ?? 'Diagnostica'}</span>
               <span className={clsx('font-mono', activeJob.status === 'error' ? 'text-rose-400' : 'text-cyber-soft')}>
                 {activeJob.status === 'error' ? 'errore' : `${Math.round(activeJob.progress * 100)}%`}
               </span>
