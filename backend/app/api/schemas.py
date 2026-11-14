@@ -1,0 +1,58 @@
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+class SectionModel(BaseModel):
+    name: str
+    type: Literal["intro", "verse", "chorus", "bridge", "outro"] = "verse"
+    bars: int = Field(4, ge=1, le=64)
+
+
+class StyleSettings(BaseModel):
+    genre: Literal["Rap", "Trap", "Hip-Hop"] = "Trap"
+    substyle: str = "melodic_trap"
+    bpm: int = Field(140, ge=60, le=180)
+    key: str = "C Minor"
+    structure: list[SectionModel] = Field(default_factory=list)
+    prompt: str = ""
+
+
+class ProjectCreate(BaseModel):
+    name: str = "Untitled Session"
+    settings: StyleSettings = Field(default_factory=StyleSettings)
+
+
+class ProjectUpdate(BaseModel):
+    name: str | None = None
+    settings: StyleSettings | None = None
+    lyrics: dict | None = None
+    mixer: dict[str, dict] | None = None
+
+
+class GenerateRequest(BaseModel):
+    engine: Literal["test_synth", "musicgen", "ace_step", "yue"] = "test_synth"
+    mode: Literal["beat", "full"] = "full"
+    separate_stems: bool = True
+    seed: int | None = None
+    settings: StyleSettings | None = None
+
+
+class ChannelState(BaseModel):
+    volume: float = Field(0.8, ge=0, le=1.25)
+    pan: float = Field(0.0, ge=-1, le=1)
+    mute: bool = False
+    solo: bool = False
+
+
+class ExportRequest(BaseModel):
+    format: Literal["wav", "mp3"] = "wav"
+    bitrate: int = Field(320, ge=128, le=320)
+    master: float = Field(0.8, ge=0, le=1.25)
+    mixer: dict[str, ChannelState] = Field(default_factory=dict)
+
+
+class ProbeRequest(BaseModel):
+    size_gb: float = Field(4.0, ge=0.25, le=12.0)

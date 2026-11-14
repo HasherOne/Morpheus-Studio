@@ -1,0 +1,12 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+# Node
+node_modules/
+frontend/dist/
+# Runtime data (projects, renders, downloaded models)
+backend/data/*
+!backend/data/.gitkeep
+*.log
+.env
