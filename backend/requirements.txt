@@ -1,0 +1,12 @@
+# Morpheus Studio backend (Step 1). PyTorch is installed separately by install.bat
+# from the official CUDA 12.x wheel index so pip never swaps it for a CPU build.
+fastapi>=0.115,<1.0
+uvicorn[standard]>=0.30,<1.0
+pydantic>=2.7,<3
+python-multipart>=0.0.9
+numpy>=1.26,<2.3
+scipy>=1.13,<1.16
+soundfile>=0.12
+lameenc>=1.7
+psutil>=5.9
+nvidia-ml-py>=12.535
