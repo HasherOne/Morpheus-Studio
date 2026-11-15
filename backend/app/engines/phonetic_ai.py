@@ -1,6 +1,6 @@
 """Fonetica Pro: optional Ollama pass that marks Italian stress before ACE-Step / YuE2.
 
-The LLM may only add stress accents and syllable hyphens: each rewritten line is
+The LLM may only add stress accents (hyphens it inserts are removed): each rewritten line is
 compared letter by letter with the original and dropped if anything else changed.
 The editor text is never modified; a project copy goes to the vocal engines."""
 from __future__ import annotations
@@ -19,14 +19,16 @@ SYSTEM = (
     "Sei un fonetista italiano che prepara testi rap per un cantante sintetico. Ricevi righe numerate. "
     "Riscrivi OGNI riga con le stesse identiche parole, nello stesso ordine: non aggiungere, togliere, "
     "correggere o tradurre nulla.\n"
-    "- Sulle parole di tre o più sillabe metti l'accento grafico (à è é ì ò ó ù) sulla vocale tonica "
-    "e separa con un trattino le sillabe fino a quella tonica; le sillabe dopo la tonica restano unite.\n"
-    "- Esempi: sinonimo -> si-nò-nimo, musica -> mù-sica, ultimo -> ùl-timo, domani -> do-mà-ni, "
-    "cemento -> ce-mèn-to, rinascere -> ri-nà-scere, città -> cit-tà.\n"
+    "- Metti solo l'accento grafico (à è é ì ò ó ù) sulla vocale tonica delle parole sdrucciole "
+    "e di quelle con accento incerto; ogni parola resta intera e unita.\n"
+    "- VIETATO usare trattini '-' dentro le parole o spezzarle in sillabe.\n"
+    "- Esempi: nuvole -> nùvole, perdona -> perdòna, sinonimo -> sinònimo, musica -> mùsica, "
+    "ultimo -> ùltimo, battito -> bàttito, subito -> sùbito.\n"
     "- Le parole di una o due sillabe restano come sono.\n"
     "Rispondi solo con le righe numerate nel formato 'N. testo', senza commenti."
 )
 _BAD_ACCENT = re.compile(r"(^|\s)[àá](?=\s|$)", re.M)  # the preposition "a" never takes an accent
+_INNER_HYPHEN = re.compile(r"(?<=\w)-(?=\w)")
 _NUMBERED = re.compile(r"^\s*\**\s*(\d+)\s*[.):]\s*(.+?)\s*$")
 
 
@@ -55,6 +57,8 @@ def merge(original: list[str], raw: str) -> tuple[list[str], int]:
     out, accepted = [], 0
     for i, line in enumerate(original):
         cand = _BAD_ACCENT.sub(lambda m: m.group(1) + "a", found.get(i + 1, "").strip(" ,.;"))
+        if "-" not in line:
+            cand = _INNER_HYPHEN.sub("", cand)
         if cand and skeleton(cand) == skeleton(line):
             out.append(cand)
             accepted += cand != line

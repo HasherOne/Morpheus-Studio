@@ -169,8 +169,10 @@ def messages(ctx: SongContext, task: SectionTask) -> list[dict[str, str]]:
 
 _NUMBERING = re.compile(r"^\s*(?:(?:barra|bar|riga|line)\s*\d{1,2}\s*[\.\):\-]?|\d{1,2}\s*[\.\):\-]|[-*•>]\s+)\s*", re.I)
 _LABEL = re.compile(r"^\s*[\[(]?\s*(intro|outro|strofa|verse|ritornello|chorus|hook|bridge|ponte|pre-?chorus)\b[^\n]*?[\])]?\s*:?\s*$", re.I)
-_FLOW = re.compile(r"^\s*\**\s*flow\s*\**\s*:\s*(.+)$", re.I)
-_RHYME_PLAN = re.compile(r"^\s*\**\s*(rime|rhymes)\s*\**\s*:", re.I)
+_FLOW = re.compile(r"^\s*#*\s*\**\s*flow\s*\**\s*:\s*(.+)$", re.I)
+_RHYME_PLAN = re.compile(r"^\s*#*\s*\**\s*(rime|rhymes)\s*\**\s*:", re.I)
+# Markdown headings, rules and whole-line notes like "(versione nuova)" / "*Ecco la strofa*"
+_NOTE = re.compile(r"^\s*(#|---|===|\*\*\*|\(.*\)\s*$|\[.*\]\s*$|\*[^*].*\*\s*$|\*\*.*\*\*\s*$)")
 _CHATTER = re.compile(
     r"^(mi dispiace|non posso|non sono in grado|se invece|se vuoi|per[oò],|tuttavia|ecco|certo|spero|nota:|"
     r"i'?m sorry|sorry|i can'?t|i cannot|i won'?t|however|here (is|are)|sure|note:|hope)\b",
@@ -189,7 +191,7 @@ def parse(raw: str, bars: int) -> tuple[list[str], str]:
         if m:
             flow = m.group(1).strip().strip("*").strip()
             continue
-        if _RHYME_PLAN.match(line) or _LABEL.match(line) or line.startswith("```"):
+        if _RHYME_PLAN.match(line) or _NOTE.match(line) or _LABEL.match(line) or line.startswith("```"):
             continue
         if _CHATTER.match(line) or line.endswith(":"):
             continue
@@ -203,7 +205,7 @@ def parse(raw: str, bars: int) -> tuple[list[str], str]:
 def live_preview(raw: str) -> str:
     """Partial stream -> displayable text (drop the trailing FLOW line)."""
     return "\n".join(l for l in raw.splitlines()
-                     if not (_FLOW.match(l.strip()) or _RHYME_PLAN.match(l.strip())))
+                     if not (_FLOW.match(l.strip()) or _RHYME_PLAN.match(l.strip()) or _NOTE.match(l)))
 
 
 def retry_prompt(ctx: SongContext, task: SectionTask) -> str:

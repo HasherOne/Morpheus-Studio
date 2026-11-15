@@ -66,9 +66,16 @@ class PhoneticAiTests(unittest.TestCase):
         original = ["sinonimo di strada", "il cemento brucia", "fame e lame"]
         raw = "1. si-nò-nimo di strada\n2. il cemento che brucia\n3. fà-me e là-me,"
         lines, accepted = phonetic_ai.merge(original, raw)
-        self.assertEqual(lines, ["si-nò-nimo di strada", "il cemento brucia", "fà-me e là-me"])
+        self.assertEqual(lines, ["sinònimo di strada", "il cemento brucia", "fàme e làme"])
         self.assertEqual(accepted, 2)
-        self.assertEqual(phonetic_ai.merge(["a camminare"], "1. à cam-mi-nà-re")[0], ["a cam-mi-nà-re"])
+        self.assertEqual(phonetic_ai.merge(["a camminare"], "1. à cam-mi-nà-re")[0], ["a camminàre"])
+
+    def test_merge_removes_word_splitting_hyphens(self):
+        lines, _ = phonetic_ai.merge(["non perdona il basso", "beat hip-hop"],
+                                     "1. non pe-r-dò-na il bà-sso\n2. beat hip-hop")
+        self.assertEqual(lines, ["non perdòna il bàsso", "beat hip-hop"])
+        self.assertIn("VIETATO", phonetic_ai.SYSTEM)
+        self.assertNotIn("si-nò-nimo", phonetic_ai.SYSTEM)
 
     def test_engine_copy_leaves_editor_text_untouched(self):
         project = {"lyrics": {"sections": [{"name": "Strofa 1", "text": "Un'anima (yeah)\nFLOW: x"}]}}
@@ -77,14 +84,14 @@ class PhoneticAiTests(unittest.TestCase):
         clone = phonetic_ai.with_lines(project, [["Un à-nima"]])
         self.assertEqual(clone["lyrics"]["sections"][0]["text"], "Un à-nima")
         self.assertEqual(project["lyrics"]["sections"][0]["text"], "Un'anima (yeah)\nFLOW: x")
-        self.assertIn("si-nò-nimo", phonetic_ai.messages(["sinonimo"])[0]["content"])
+        self.assertIn("sinònimo", phonetic_ai.messages(["sinonimo"])[0]["content"])
 
 
 class AccentProjectTests(unittest.IsolatedAsyncioTestCase):
     def manager(self, available: bool):
         node = MagicMock(model="gemma2:9b")
         node.status.return_value = (available, None if available else "Ollama spento")
-        node.write.return_value = ("1. sù-bito vìn-co", {})
+        node.write.return_value = ("1. sùbito vinco", {})
         mm = MagicMock(active_node=None)
         mm.get.return_value = node
         mm.activate.return_value.__aenter__ = AsyncMock(return_value=node)
@@ -96,7 +103,7 @@ class AccentProjectTests(unittest.IsolatedAsyncioTestCase):
         project = {"lyrics": {"sections": [{"text": "subito vinco (yeah)"}]}}
         with patch.object(phonetic_ai, "memory_manager", mm):
             out, note = await phonetic_ai.accent_project(project, "llama3.1:8b", lambda *_: None)
-        self.assertEqual(out["lyrics"]["sections"][0]["text"], "sù-bito vìn-co")
+        self.assertEqual(out["lyrics"]["sections"][0]["text"], "sùbito vinco")
         self.assertEqual(node.model, "llama3.1:8b")
         mm.activate.assert_called_once_with("lyricist")
         self.assertIn("1/1", note)

@@ -49,6 +49,14 @@ class SystemPromptTests(unittest.TestCase):
         self.assertEqual(flow, "in levare")
         self.assertEqual(lyricist.live_preview("**RIME:** a/b\nBarra"), "Barra")
 
+    def test_markdown_notes_never_reach_the_editor(self):
+        raw = ("### RIME: torri/loro\n### Versione nuova della sezione\n---\n(ecco la strofa riscritta)\n"
+               "*Strofa più cruda*\n**Nota del ghostwriter**\nBarra uno (yeah)\n*skrt* barra due\n### FLOW: in levare")
+        lines, flow = lyricist.parse(raw, 8)
+        self.assertEqual(lines, ["Barra uno (yeah)", "*skrt* barra due"])
+        self.assertEqual(flow, "in levare")
+        self.assertEqual(lyricist.live_preview("### Versione nuova\n---\nBarra"), "Barra")
+
     def test_default_temperature(self):
         self.assertEqual(LyricsRequest.model_fields["temperature"].default, 0.75)
 
