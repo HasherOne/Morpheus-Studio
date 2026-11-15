@@ -67,7 +67,7 @@ export function analyzeBars(text: string): BarInfo[] {
 
 export const RHYME_COLORS = ['#b14bff', '#22e5ff', '#f472b6', '#facc15', '#34d399', '#fb923c', '#818cf8', '#f87171']
 
-export const VOICE_MAX_WORDS = 9
+export const VOICE_MAX_WORDS = 7
 
 function splitBar(line: string, max: number): string[] {
   const words = line.split(/\s+/).filter(Boolean)

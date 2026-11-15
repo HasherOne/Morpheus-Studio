@@ -7,12 +7,13 @@ from __future__ import annotations
 import re
 import unicodedata
 
-MAX_WORDS = 9
+MAX_WORDS = 7
 _FLOW_LINE = re.compile(r"^\s*\**\s*flow\s*\**\s*:", re.I)
 _ADLIB = re.compile(r"\([^)]*\)|\*[^*\n]*\*|\[[^\]]*\]")
 _APOSTROPHE = re.compile(r"['’‘`´]")
 _NOISE = re.compile(r"[\"“”«»()\[\]*_~#]")
 _EDGE_PUNCT = ",.;:!?…-– "
+_MULTI_PUNCT = re.compile(r"\s*[!?]{2,}")
 
 # Common Italian proparoxytones ("sdrucciole"): a stress mark on the tonic vowel keeps the singer
 # from stretching the penultimate one ("sinonimo" -> "sinònimo"); words stay whole.
@@ -115,7 +116,7 @@ def clean_line(line: str) -> list[str]:
     if _FLOW_LINE.match(line):
         return []
     text = _NOISE.sub(" ", _APOSTROPHE.sub(" ", _ADLIB.sub(" ", line)))
-    text = " ".join(text.split())
+    text = " ".join(_MULTI_PUNCT.sub(".", text).split())
     return [part.strip(_EDGE_PUNCT) for part in split_long(text) if part.strip(_EDGE_PUNCT)]
 
 
@@ -123,11 +124,11 @@ RESPELL = {"": lambda b: b, "stress": italian_stress, "phonetic": italian_to_pho
 
 
 def voice_line(line: str, respell: str = "") -> list[str]:
-    """One editor bar -> engine bars ending with a breath comma.
+    """One editor bar -> engine bars closed by a full stop (clean, scanned rhyme ending).
 
     ``respell``: "" keeps the text, "stress" accents sdrucciole (YuE2), "phonetic" also
     rewrites digraphs (ACE-Step)."""
-    return [f"{RESPELL[respell](b)}," for b in clean_line(line)]
+    return [f"{RESPELL[respell](b)}." for b in clean_line(line)]
 
 
 def voice_lines(text: str, respell: str = "") -> list[str]:

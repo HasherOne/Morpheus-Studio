@@ -14,23 +14,30 @@ from app.engines.vocal_text import italian_to_phonetic, split_long, voice_line, 
 
 
 class VoiceLineTests(unittest.TestCase):
-    def test_adlibs_apostrophes_and_breath_comma(self):
+    def test_adlibs_apostrophes_and_closing_full_stop(self):
         self.assertEqual(voice_line("Nell'ombra di un'altra notte (yeah)"),
-                         ["Nell ombra di un altra notte,"])
-        self.assertEqual(voice_line("Skrt *skrt* fino all’alba."), ["Skrt fino all alba,"])
+                         ["Nell ombra di un altra notte."])
+        self.assertEqual(voice_line("Skrt *skrt* fino all’alba."), ["Skrt fino all alba."])
 
     def test_flow_and_adlib_only_lines_are_dropped(self):
-        self.assertEqual(voice_lines("FLOW: in levare\n(uh)\n\nBarra vera"), ["Barra vera,"])
+        self.assertEqual(voice_lines("FLOW: in levare\n(uh)\n\nBarra vera"), ["Barra vera."])
 
     def test_long_bar_is_split_near_the_middle_preferring_commas(self):
         line = "Ho la testa tra le nuvole, ma i piedi sul pavimento freddo"
         self.assertEqual(split_long(line), ["Ho la testa tra le nuvole,", "ma i piedi sul pavimento freddo"])
         bars = voice_line("uno due tre quattro cinque sei sette otto nove dieci undici dodici")
         self.assertEqual(len(bars), 2)
-        self.assertTrue(all(len(b.split()) <= 9 for b in bars))
+        self.assertTrue(all(len(b.split()) <= 7 for b in bars))
 
-    def test_short_bar_is_untouched_except_comma(self):
-        self.assertEqual(voice_line("Cemento e sole"), ["Cemento e sole,"])
+    def test_multiple_question_or_exclamation_marks_become_one_full_stop(self):
+        self.assertEqual(voice_line("Chi sei?! Nessuno!!!"), ["Chi sei. Nessuno."])
+
+    def test_bars_over_seven_words_are_split(self):
+        self.assertEqual(voice_line("uno due tre quattro cinque sei sette otto"),
+                         ["uno due tre quattro.", "cinque sei sette otto."])
+
+    def test_short_bar_is_untouched_except_full_stop(self):
+        self.assertEqual(voice_line("Cemento e sole"), ["Cemento e sole."])
 
 
 class ItalianPhoneticTests(unittest.TestCase):
@@ -57,8 +64,8 @@ class ItalianPhoneticTests(unittest.TestCase):
         self.assertEqual(italian_to_phonetic("Cemento e sole"), "Cemento e sole")
 
     def test_voice_line_respells_only_when_asked(self):
-        self.assertEqual(voice_line("Nell'anima un sogno (yeah)", "phonetic"), ["Nell ànima un sonyo,"])
-        self.assertEqual(voice_line("Nell'anima un sogno (yeah)"), ["Nell anima un sogno,"])
+        self.assertEqual(voice_line("Nell'anima un sogno (yeah)", "phonetic"), ["Nell ànima un sonyo."])
+        self.assertEqual(voice_line("Nell'anima un sogno (yeah)"), ["Nell anima un sogno."])
 
 
 class PhoneticAiTests(unittest.TestCase):
@@ -129,8 +136,8 @@ class TaggedLyricsTests(unittest.TestCase):
             {"name": "Ritornello", "text": "Hook (yeah)"},
             {"name": "Outro", "type": "outro", "text": "Fine"},
         ]))
-        self.assertEqual(text, "[Intro]\nYeah,\nMorpheus,\n\n[Verse]\nBarra uno,\nBarra due,"
-                               "\n\n[Chorus]\nHook,\n\n[Outro]\nFine,")
+        self.assertEqual(text, "[Intro]\nYeah.\nMorpheus.\n\n[Verse]\nBarra uno.\nBarra due..."
+                               "\n\n[Chorus]\nHook.\n\n[Outro]\nFine.")
         self.assertNotIn("(", text)
         self.assertNotIn("Strofa", text)
 

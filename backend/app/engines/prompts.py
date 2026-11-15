@@ -15,6 +15,7 @@ _NAME_TYPES = (("ritornello", "chorus"), ("hook", "chorus"), ("chorus", "chorus"
                ("strofa", "verse"), ("verse", "verse"), ("ponte", "bridge"),
                ("bridge", "bridge"), ("intro", "intro"), ("outro", "outro"))
 YUE_DICTION_IT = "italian rap, clear italian pronunciation, dry lead vocal, no vocal ad-libs"
+PHRASING = "steady rhythmic pocket, clean phrasing"
 DICTION = {"it": "clear articulated Italian vocals, crisp diction, front-center lead rap vocal",
            "en": "clear articulated English vocals, crisp diction, front-center lead rap vocal"}
 
@@ -32,7 +33,7 @@ def caption(settings: dict[str, Any], vocals: bool, language: str = "it") -> str
     if settings.get("prompt"):
         parts.append(settings["prompt"])
     parts.append(f"{settings.get('bpm', 140)} bpm, {settings.get('key', 'C Minor')}")
-    parts.append(f"male rap vocals, {DICTION.get(language, DICTION['it'])}" if vocals
+    parts.append(f"male rap vocals, {DICTION.get(language, DICTION['it'])}, {PHRASING}" if vocals
                  else "instrumental, no vocals")
     return ", ".join(p.strip() for p in parts if p and p.strip())
 
@@ -62,11 +63,22 @@ def lyrics_sections(project: dict[str, Any], engine: str = "ace_step") -> list[t
         lines = engine_lines(project, sec.get("text", ""), engine)
         if lines:
             out.append((section_tag(sec), lines))
+    breathe_before_chorus([tag for tag, _ in out], [lines for _, lines in out])
     return out
 
 
+def breathe_before_chorus(tags: list[str], lines: list[list[str]]) -> None:
+    """End the last sung line before each ``[Chorus]`` with a ``...`` pause (in place)."""
+    prev_tag, prev = "", None
+    for tag, block in zip(tags, lines):
+        if tag == "Chorus" and prev and prev_tag != "Chorus":
+            prev[-1] = prev[-1].rstrip(".,") + "..."
+        if block:
+            prev_tag, prev = tag, block
+
+
 def tagged_lyrics(project: dict[str, Any], engine: str = "ace_step") -> str:
-    """Lyrics as ``[Verse]\\nline,...`` blocks separated by a blank line.
+    """Lyrics as ``[Verse]\\nline.`` blocks separated by a blank line.
 
     YuE2 also gets a closing empty ``[Outro]`` so the vocal stops and only the music fades."""
     blocks = [f"[{tag}]\n" + "\n".join(lines) for tag, lines in lyrics_sections(project, engine)]
@@ -127,6 +139,7 @@ def song_sections(project: dict[str, Any]) -> list[dict[str, Any]]:
         out.append({"name": sec.get("name", ""), "tag": section_tag(sec),
                     "type": sec.get("type", "verse"), "bars": int(sec.get("bars", 0)),
                     "lines": lines})
+    breathe_before_chorus([s["tag"] for s in out], [s["lines"] for s in out])
     return out
 
 

@@ -32,7 +32,7 @@ def project(lyrics=LYRICS):
 class PromptTests(unittest.TestCase):
     def test_tagged_lyrics_keeps_order_drops_flow_and_empty(self):
         self.assertEqual(prompts.tagged_lyrics(project()),
-                         "[Verse]\nBarra uno,\nBarra due,")
+                         "[Verse]\nBarra uno.\nBarra due.")
 
     def test_song_seconds_from_structure(self):
         self.assertAlmostEqual(prompts.song_seconds(SETTINGS), 12 * 4 * 60 / 140)
@@ -40,7 +40,8 @@ class PromptTests(unittest.TestCase):
     def test_caption_mentions_vocals_only_when_requested(self):
         self.assertIn("rap vocals", prompts.caption(SETTINGS, True))
         self.assertTrue(prompts.caption(SETTINGS, True, "it").endswith(
-            ", clear articulated Italian vocals, crisp diction, front-center lead rap vocal"))
+            ", clear articulated Italian vocals, crisp diction, front-center lead rap vocal, "
+            "steady rhythmic pocket, clean phrasing"))
         self.assertNotIn("Italian", prompts.caption(SETTINGS, False, "it"))
         self.assertIn("instrumental", prompts.caption(SETTINGS, False))
 
@@ -55,10 +56,23 @@ class PlanTests(unittest.TestCase):
         lyr = {"language": "it", "sections": [
             {"name": "Strofa 1", "type": "verse", "text": "Nell'anima un sogno (yeah)\nChe forza i figli"}]}
         yue = pipeline.plan("yue", "full", project(lyr), 1)
-        self.assertEqual(yue.lyrics, "[Verse]\nNell ànima un sogno,\nChe forza i figli,\n\n[Outro]")
+        self.assertEqual(yue.lyrics, "[Verse]\nNell ànima un sogno.\nChe forza i figli.\n\n[Outro]")
         ace = pipeline.plan("ace_step", "full", project(lyr), 1)
-        self.assertIn("Nell ànima un sonyo,\nKe fortsa i filyi,", ace.segments[0].lyrics)
+        self.assertIn("Nell ànima un sonyo.\nKe fortsa i filyi.", ace.segments[0].lyrics)
         self.assertNotIn("[Outro]", ace.segments[0].lyrics)
+
+    def test_pause_before_chorus_on_both_engines(self):
+        lyr = {"language": "it", "sections": [
+            {"name": "Strofa 1", "type": "verse", "text": "Barra uno\nBarra due!"},
+            {"name": "Ritornello", "type": "chorus", "text": "Hook uno\nHook due"},
+            {"name": "Ritornello 2", "type": "chorus", "text": "Hook tre"}]}
+        yue = pipeline.plan("yue", "full", project(lyr), 1).lyrics
+        self.assertIn("Barra due...\n\n[Chorus]\nHook uno.\nHook due.\n\n[Chorus]", yue)
+        sections = prompts.song_sections({"settings": {**SETTINGS, "structure": [
+            {"name": "Strofa 1", "type": "verse", "bars": 8},
+            {"name": "Ritornello", "type": "chorus", "bars": 4}]}, "lyrics": lyr})
+        self.assertEqual(sections[0]["lines"][-1], "Barra due...")
+        self.assertEqual(lyr["sections"][0]["text"], "Barra uno\nBarra due!")
 
     def test_yue_duration_follows_sung_lines_only(self):
         yue = pipeline.plan("yue", "full", project(), 1)
