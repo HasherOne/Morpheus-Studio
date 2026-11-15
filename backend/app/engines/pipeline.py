@@ -56,7 +56,7 @@ def plan(engine: str, mode: str, project: dict[str, Any], seed: int) -> Plan:
         caption = f"{_LANG_NAMES[language]}, {caption}"
         if language == "it":
             caption = f"{caption}, {prompts.YUE_DICTION_IT}"
-    seconds = prompts.yue_seconds(lyrics) if engine == "yue" else prompts.song_seconds(settings)
+    seconds = prompts.yue_seconds(lyrics, settings.get("bpm", 140)) if engine == "yue" else prompts.song_seconds(settings)
     segments: list[prompts.Segment] = []
     if engine == "ace_step":
         segments = (prompts.vocal_segments(project) if vocals

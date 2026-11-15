@@ -62,8 +62,14 @@ class PlanTests(unittest.TestCase):
 
     def test_yue_duration_follows_sung_lines_only(self):
         yue = pipeline.plan("yue", "full", project(), 1)
-        self.assertEqual(yue.seconds, 4.0 + 2 * 2.2 + 4.0)
-        self.assertEqual(pipeline.worker_request(yue, SETTINGS, "/tmp")["duration"], 12.4)
+        self.assertAlmostEqual(yue.seconds, 4.0 + 2 * 8 * 60 / 140 + 4.0, places=2)
+        self.assertEqual(pipeline.worker_request(yue, SETTINGS, "/tmp")["duration"], yue.seconds)
+
+    def test_yue_line_seconds_is_two_bars_never_below_floor(self):
+        self.assertAlmostEqual(prompts.yue_line_seconds(142), 3.38, places=2)
+        self.assertAlmostEqual(prompts.yue_line_seconds(80), 6.0)
+        self.assertEqual(prompts.yue_line_seconds(250), 2.2)
+        self.assertEqual(prompts.yue_seconds("[Verse]\n\n[Outro]", 140), 8.0)
 
     def test_yue_italian_caption_asks_for_dry_clear_vocal(self):
         cap = pipeline.plan("yue", "full", project(), 1).caption
