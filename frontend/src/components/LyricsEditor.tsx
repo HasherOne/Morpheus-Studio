@@ -1,7 +1,7 @@
-import { Download, Feather, Loader2, RefreshCw, Sparkles, Wind } from 'lucide-react'
+import { Download, Eraser, Feather, Loader2, RefreshCw, Sparkles, Wind } from 'lucide-react'
 import clsx from 'clsx'
 import { useMemo, useState } from 'react'
-import { analyzeBars, RHYME_COLORS } from '../lib/lyrics'
+import { analyzeBars, cleanForVoice, RHYME_COLORS, VOICE_MAX_WORDS } from '../lib/lyrics'
 import { lyricsFromStructure, useStudio } from '../store/useStudio'
 import { SECTION_COLORS } from '../lib/sections'
 
@@ -187,7 +187,13 @@ export function LyricsEditor() {
   const generateLyrics = useStudio((s) => s.generateLyrics)
   const activeJob = useStudio((s) => s.activeJob)
   const ready = useStudio((s) => !!s.lyricist?.available)
+  const project = useStudio((s) => s.project)
+  const setLyrics = useStudio((s) => s.setLyrics)
   const [sel, setSel] = useState<number | 'all'>('all')
+  const cleanVoice = () => {
+    const sections = lyricsFromStructure(structure, project?.lyrics.sections ?? [])
+    setLyrics(sections.map((s, i) => (sel === 'all' || sel === i ? { ...s, text: cleanForVoice(s.text) } : s)))
+  }
   const style = catalog?.substyles.find((s) => s.id === substyle)
   const writingJob = activeJob?.kind === 'lyrics' ? activeJob : null
 
@@ -215,6 +221,14 @@ export function LyricsEditor() {
           ) : (
             style && <span className="hidden text-[10.5px] text-mist xl:inline">Flow {style.label}: {style.flow}</span>
           )}
+          <button
+            className="btn h-7 text-[11px] disabled:opacity-50"
+            disabled={!!activeJob}
+            title={`Spezza le barre oltre ${VOICE_MAX_WORDS} parole, così ACE-Step e YuE2 non devono correre`}
+            onClick={cleanVoice}
+          >
+            <Eraser size={12} /> Pulisci per Voce
+          </button>
           <button
             className="btn btn-neon h-7 text-[11px] disabled:opacity-50"
             disabled={!!activeJob || !ready}

@@ -32,13 +32,16 @@ def project(lyrics=LYRICS):
 class PromptTests(unittest.TestCase):
     def test_tagged_lyrics_keeps_order_drops_flow_and_empty(self):
         self.assertEqual(prompts.tagged_lyrics(project()),
-                         "[Verse]\nBarra uno (skrt)\nBarra due (yeah)")
+                         "[Verse]\nBarra uno,\nBarra due,")
 
     def test_song_seconds_from_structure(self):
         self.assertAlmostEqual(prompts.song_seconds(SETTINGS), 12 * 4 * 60 / 140)
 
     def test_caption_mentions_vocals_only_when_requested(self):
         self.assertIn("rap vocals", prompts.caption(SETTINGS, True))
+        self.assertTrue(prompts.caption(SETTINGS, True, "it").endswith(
+            ", clear articulated Italian vocals, crisp diction, front-center lead rap vocal"))
+        self.assertNotIn("Italian", prompts.caption(SETTINGS, False, "it"))
         self.assertIn("instrumental", prompts.caption(SETTINGS, False))
 
 

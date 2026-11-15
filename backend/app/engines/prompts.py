@@ -3,16 +3,19 @@
 Pure functions: no I/O, no torch, unit-tested in ``tests/test_engines.py``."""
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from typing import Any
 
 from ..music.presets import SUBSTYLES
+from .vocal_text import voice_lines
 
 _TAGS = {"intro": "Intro", "verse": "Verse", "chorus": "Chorus", "bridge": "Bridge",
          "outro": "Outro"}
-_FLOW_LINE = re.compile(r"^\s*\**\s*flow\s*\**\s*:", re.I)
-_STARRED = re.compile(r"\*([^*\n]+)\*")
+_NAME_TYPES = (("ritornello", "chorus"), ("hook", "chorus"), ("chorus", "chorus"),
+               ("strofa", "verse"), ("verse", "verse"), ("ponte", "bridge"),
+               ("bridge", "bridge"), ("intro", "intro"), ("outro", "outro"))
+DICTION = {"it": "clear articulated Italian vocals, crisp diction, front-center lead rap vocal",
+           "en": "clear articulated English vocals, crisp diction, front-center lead rap vocal"}
 
 
 def song_seconds(settings: dict[str, Any]) -> float:
@@ -21,36 +24,39 @@ def song_seconds(settings: dict[str, Any]) -> float:
     return bars * 4 * 60.0 / max(60, int(settings.get("bpm", 140)))
 
 
-def caption(settings: dict[str, Any], vocals: bool) -> str:
+def caption(settings: dict[str, Any], vocals: bool, language: str = "it") -> str:
     """Comma-separated style caption shared by MusicGen, ACE-Step and YuE2."""
     st = SUBSTYLES.get(settings.get("substyle", ""), {})
     parts = [settings.get("genre", "Trap").lower(), st.get("label", ""), st.get("prompt", "")]
     if settings.get("prompt"):
         parts.append(settings["prompt"])
     parts.append(f"{settings.get('bpm', 140)} bpm, {settings.get('key', 'C Minor')}")
-    parts.append("male rap vocals, clear lyrics" if vocals else "instrumental, no vocals")
+    parts.append(f"male rap vocals, {DICTION.get(language, DICTION['it'])}" if vocals
+                 else "instrumental, no vocals")
     return ", ".join(p.strip() for p in parts if p and p.strip())
 
 
-def _clean_line(line: str) -> str | None:
-    if _FLOW_LINE.match(line):
-        return None
-    line = _STARRED.sub(r"(\1)", line).strip()
-    return line or None
+def section_tag(sec: dict[str, Any]) -> str:
+    """Standard English tag ([Verse], [Chorus]...) from the section type, else its Italian name."""
+    kind = sec.get("type")
+    if kind not in _TAGS:
+        name = str(sec.get("name", "")).lower()
+        kind = next((t for key, t in _NAME_TYPES if key in name), "verse")
+    return _TAGS[kind]
 
 
 def lyrics_sections(project: dict[str, Any]) -> list[tuple[str, list[str]]]:
-    """Ordered (tag, lines) pairs from the AI Lyricist editor, empty sections dropped."""
+    """Ordered (tag, engine-ready lines) pairs from the AI Lyricist editor, empty ones dropped."""
     out: list[tuple[str, list[str]]] = []
     for sec in project.get("lyrics", {}).get("sections", []):
-        lines = [c for c in (_clean_line(x) for x in sec.get("text", "").splitlines()) if c]
+        lines = voice_lines(sec.get("text", ""))
         if lines:
-            out.append((_TAGS.get(sec.get("type", "verse"), "Verse"), lines))
+            out.append((section_tag(sec), lines))
     return out
 
 
 def tagged_lyrics(project: dict[str, Any]) -> str:
-    """Lyrics in the ``[Verse]\\nline...`` format both vocal engines expect."""
+    """Lyrics as ``[Verse]\\nline,...`` blocks separated by a blank line (ACE-Step / YuE2)."""
     return "\n\n".join(f"[{tag}]\n" + "\n".join(lines)
                        for tag, lines in lyrics_sections(project))
 
@@ -88,8 +94,8 @@ def song_sections(project: dict[str, Any]) -> list[dict[str, Any]]:
     out = []
     for i, sec in enumerate(project["settings"].get("structure", [])):
         src = by_name.get(sec.get("name")) or (lyr[i] if i < len(lyr) else {})
-        lines = [c for c in (_clean_line(x) for x in src.get("text", "").splitlines()) if c]
-        out.append({"name": sec.get("name", ""), "tag": _TAGS.get(sec.get("type", "verse"), "Verse"),
+        lines = voice_lines(src.get("text", ""))
+        out.append({"name": sec.get("name", ""), "tag": section_tag(sec),
                     "type": sec.get("type", "verse"), "bars": int(sec.get("bars", 0)),
                     "lines": lines})
     return out

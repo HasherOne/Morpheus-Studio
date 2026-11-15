@@ -35,6 +35,20 @@ class SystemPromptTests(unittest.TestCase):
         self.assertEqual(len(lines), 4)
         self.assertTrue(flow)
 
+    def test_rhyme_first_rules_in_both_languages(self):
+        it = lyricist.system_prompt(ctx("it"))
+        for needle in ("Rhyme-First", "RIME:", "strada/spada", "7-9 parole", "traduzioni dall'inglese"):
+            self.assertIn(needle, it)
+        en = lyricist.system_prompt(ctx("en"))
+        self.assertIn("RHYMES:", en)
+        self.assertIn("7-9 words", en)
+
+    def test_rhyme_plan_line_is_hidden_from_bars_and_preview(self):
+        lines, flow = lyricist.parse("RIME: strada/spada\nBarra uno\nBarra due\nFLOW: in levare", 8)
+        self.assertEqual(lines, ["Barra uno", "Barra due"])
+        self.assertEqual(flow, "in levare")
+        self.assertEqual(lyricist.live_preview("**RIME:** a/b\nBarra"), "Barra")
+
     def test_default_temperature(self):
         self.assertEqual(LyricsRequest.model_fields["temperature"].default, 0.75)
 

@@ -51,7 +51,7 @@ def plan(engine: str, mode: str, project: dict[str, Any], seed: int) -> Plan:
     if vocals and not lyrics:
         raise PipelineError("Beat + Voce: scrivi o genera prima il testo nell'AI Lyricist")
     language = prompts.lyrics_language(project)
-    caption = prompts.caption(settings, vocals)
+    caption = prompts.caption(settings, vocals, language)
     if engine == "yue":
         caption = f"{_LANG_NAMES[language]}, {caption}"
     seconds = prompts.song_seconds(settings)

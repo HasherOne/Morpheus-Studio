@@ -44,8 +44,10 @@ def run(pipe, req: dict) -> dict:
     song = pipe(style=req["caption"], lyrics=req["lyrics"], seed=int(req["seed"]),
                 on_progress=on_progress)
     path = song.save(out / "yue2_song.wav")
-    proto.progress(1.0, "YuE2 · completato")
-    return {"path": path}
+    truncated = any(song.truncated.values())
+    proto.progress(1.0, "YuE2 · completato" + (" (limite token raggiunto: testo troncato)"
+                                               if truncated else ""))
+    return {"path": path, "truncated": song.truncated}
 
 
 if __name__ == "__main__":
