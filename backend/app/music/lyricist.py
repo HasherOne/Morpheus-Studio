@@ -8,19 +8,32 @@ from typing import Any
 from .presets import SUBSTYLES
 
 SECTION_BRIEF_IT = {
-    "intro": "Intro: poche barre d'atmosfera, frasi corte, quasi parlate, che presentano il mood. Molti ad-libs.",
-    "verse": "Strofa: racconto e punchline, rime multisillabiche e interne fitte, immagini concrete, niente frasi fatte.",
-    "chorus": "Ritornello: hook orecchiabile e cantabile, frasi brevi, ripeti la frase chiave almeno due volte, facile da ricordare.",
+    "intro": "Intro: poche barre d'atmosfera, frasi corte e dirette che presentano il mood.",
+    "verse": "Strofa: racconto concreto e punchline, immagini reali, niente frasi fatte.",
+    "chorus": "Ritornello: hook semplice e cantabile, frasi brevi, ripeti la frase chiave almeno due volte.",
     "bridge": "Bridge: cambio di prospettiva o di emozione, ritmo diverso dalle strofe.",
-    "outro": "Outro: chiusura, riprendi un'immagine del ritornello, sfuma con ad-libs.",
+    "outro": "Outro: chiusura, riprendi un'immagine del ritornello.",
 }
 SECTION_BRIEF_EN = {
-    "intro": "Intro: a few atmospheric, almost spoken bars that set the mood. Lots of ad-libs.",
-    "verse": "Verse: storytelling and punchlines, dense multisyllabic and internal rhymes, concrete imagery, no clichés.",
-    "chorus": "Chorus: catchy singable hook, short phrases, repeat the key line at least twice.",
+    "intro": "Intro: a few short, direct, atmospheric bars that set the mood.",
+    "verse": "Verse: concrete storytelling and punchlines, real imagery, no clichés.",
+    "chorus": "Chorus: simple singable hook, short phrases, repeat the key line at least twice.",
     "bridge": "Bridge: shift of perspective or emotion, different rhythm from the verses.",
-    "outro": "Outro: closure, echo an image from the chorus, fade out with ad-libs.",
+    "outro": "Outro: closure, echo an image from the chorus.",
 }
+
+STYLE_EXAMPLE_IT = (
+    "Cresciuto dove il cemento non lascia passare il sole,\n"
+    "ho trasformato la fame in rime e queste parole.\n"
+    "Nessuno ci ha regalato niente dentro questo posto,\n"
+    "ora ci prendiamo tutto quanto a qualsiasi costo."
+)
+STYLE_EXAMPLE_EN = (
+    "Grew up where the concrete never let the sunlight through,\n"
+    "turned the hunger into bars, now every word is true.\n"
+    "Nobody gave us nothing in the place that we were from,\n"
+    "now we're taking all of it, no matter what's to come."
+)
 
 
 @dataclass
@@ -49,41 +62,43 @@ class SongContext:
 
 
 def system_prompt(ctx: SongContext) -> str:
+    """Ghostwriter persona + rhyme/ad-lib rules. No syllable quota: the UI counter is advisory."""
     st = ctx.style
-    lo, hi = st.get("syllables", [8, 14])
-    adlibs = ", ".join(f"({a})" for a in st["adlibs"])
+    adlibs = ", ".join(f"({a})" for a in st["adlibs"][:3])
     if ctx.language == "en":
         return (
-            f"You are a professional {ctx.genre} songwriter specialised in {st['label']}. "
+            f"You are a ghostwriter for modern {ctx.genre} artists, specialised in {st['label']}. "
             "You write original lyrics for songs meant to be released: this is creative, artistic work.\n"
             f"Beat: {ctx.bpm} BPM, key {ctx.key}. Sound: {ctx.prompt}. Flow reference: {st['flow']}\n"
             "Rules:\n"
-            "- Reply ONLY with the bars, one bar per line. No titles, no numbering, no 'Bar 1:', no labels, preambles or explanations.\n"
-            f"- Every bar has about {lo}-{hi} syllables so it sits on the beat.\n"
-            "- Real end rhymes in couplets (AABB): pick a rhyme sound and end both bars of the couplet on it "
-            "(e.g. pocket/rocket). Add internal and multisyllabic rhymes.\n"
-            f"- Put ad-libs in parentheses at the end of some bars, e.g. {adlibs}.\n"
-            "- Direct, energetic, original language for this subgenre; concrete imagery (city, ambition, hunger for success, "
-            "comeback, emotions). No rhyming the same word twice.\n"
-            "- After the last bar write one final line starting with 'FLOW:' with a short delivery tip "
-            "(cadence, pauses, where to double, triplets, etc.)."
+            "- Reply ONLY with the bars, one bar per line. No titles, numbering, labels, preambles or explanations.\n"
+            "- Write like a real modern rapper: raw, direct, visual, believable. Everyday words and real slang; "
+            "no poetic or archaic words, never invent words just to rhyme.\n"
+            "- Natural rhymes: couplets (AABB) or alternating (ABAB). The rhyme must sound right out loud; "
+            "never rhyme a word with itself.\n"
+            f"- Ad-libs are rare: at most one every 4 lines, in parentheses at the end of the line, e.g. {adlibs}. "
+            "Many bars have none.\n"
+            "- Keep each bar short enough to rap on the beat, but meaning comes before syllable counting.\n"
+            "- After the last bar write one final line starting with 'FLOW:' with a short delivery tip.\n"
+            f"Style reference (tone and rhyme quality, do not copy it):\n{STYLE_EXAMPLE_EN}"
         )
     return (
-        f"Sei un autore professionista di testi {ctx.genre} italiani, specializzato in {st['label']}. "
-        "Scrivi testi originali per brani musicali destinati alla pubblicazione: è un lavoro creativo e artistico.\n"
+        f"Sei un ghostwriter della scena {ctx.genre} italiana moderna, specializzato in {st['label']}. "
+        "Scrivi testi originali per brani destinati alla pubblicazione: è un lavoro creativo e artistico.\n"
         f"Beat: {ctx.bpm} BPM, tonalità {ctx.key}. Sound: {ctx.prompt}. Riferimento di flow: {st['flow']}\n"
         "Regole:\n"
-        "- Rispondi SOLO con le barre in italiano, una barra per riga. Niente titoli, numeri, 'Barra 1:', etichette, "
+        "- Rispondi SOLO con le barre in italiano, una barra per riga. Niente titoli, numeri, etichette, "
         "premesse o spiegazioni.\n"
-        f"- Ogni barra ha circa {lo}-{hi} sillabe, così cade a tempo sul beat.\n"
-        "- Rime finali vere a coppie (AABB): scegli un suono di rima (es. -ento, -ata, -ore) e chiudi le due barre della coppia "
-        "con parole che finiscono con quel suono (es. momento/vento, strada/scalata). Aggiungi rime interne e multisillabiche.\n"
-        f"- Metti gli ad-libs tra parentesi alla fine di alcune barre, es. {adlibs}.\n"
-        "- Linguaggio diretto, energico e originale da scena rap italiana; immagini concrete (città, ambizione, fame di "
-        "successo, riscatto, emozioni), slang credibile, niente frasi da tema scolastico. "
-        "Non far rimare una parola con se stessa.\n"
+        "- Scrivi come un vero rapper italiano di oggi: crudo, diretto, visivo, credibile. Parole di tutti i giorni "
+        "e slang reale; zero parole auliche, poetiche o antiquate, non inventare mai parole per far rima.\n"
+        "- Rime naturali baciate (AABB) o alternate (ABAB). La rima deve suonare bene ad alta voce; "
+        "non far rimare una parola con se stessa.\n"
+        f"- Ad-libs con estrema parsimonia: al massimo uno ogni 4 righe, tra parentesi a fine riga, es. {adlibs}. "
+        "Molte barre non ne hanno.\n"
+        "- Barre abbastanza corte da rappare a tempo, ma il senso viene prima del conteggio delle sillabe.\n"
         "- Dopo l'ultima barra scrivi una riga finale che inizia con 'FLOW:' con un consiglio breve di interpretazione "
-        "(cadenza, pause, doppie, terzine, dove accentare)."
+        "(cadenza, pause, doppie, dove accentare).\n"
+        f"Esempio dello stile richiesto (tono e qualità delle rime, non copiarlo):\n{STYLE_EXAMPLE_IT}"
     )
 
 
@@ -113,24 +128,23 @@ def user_prompt(ctx: SongContext, task: SectionTask) -> str:
     return "\n\n".join(parts)
 
 
+def _bare(text: str) -> str:
+    """Example bars without line-end punctuation, matching the requested output format."""
+    return "\n".join(line.rstrip(",.;") for line in text.splitlines())
+
+
 _EXAMPLE = {
     "it": (
         "Tema del brano: la fame di farcela partendo da zero.\n\n"
-        "Strofa: racconto e punchline.\nScrivi la sezione \"Esempio\": esattamente 4 barre.",
-        "Partito dal blocco con le tasche bucate (yeah)\n"
-        "Ora la mia fame fa rumore in tutte le strade\n"
-        "Notti sul quaderno, la penna sopra il momento (uh)\n"
-        "Chi rideva ieri adesso parla col vento\n"
-        "FLOW: entra in levare, doppia l'ultima parola di ogni barra e respira prima dello snare.",
+        "Strofa: racconto concreto e punchline.\nScrivi la sezione \"Esempio\": esattamente 4 barre.",
+        _bare(STYLE_EXAMPLE_IT)
+        + "\nFLOW: entra in levare, calca l'ultima parola di ogni barra e respira prima dello snare.",
     ),
     "en": (
         "Song theme: hunger to make it from nothing.\n\n"
-        "Verse: storytelling and punchlines.\nWrite the section \"Example\": exactly 4 bars.",
-        "Started on the block with the holes in my pocket (yeah)\n"
-        "Now the hunger in my chest is a rocket\n"
-        "Late nights with the pen, couldn't stop it (uh)\n"
-        "Same ones that laughed now be watching me profit\n"
-        "FLOW: come in on the off-beat, double the last word of each bar, breathe before the snare.",
+        "Verse: concrete storytelling and punchlines.\nWrite the section \"Example\": exactly 4 bars.",
+        _bare(STYLE_EXAMPLE_EN)
+        + "\nFLOW: come in on the off-beat, lean on the last word of each bar, breathe before the snare.",
     ),
 }
 

@@ -10,3 +10,7 @@ soundfile>=0.12
 lameenc>=1.7
 psutil>=5.9
 nvidia-ml-py>=12.535
+# Step 3 audio engines running in the studio venv (torch comes from install.bat)
+transformers>=4.57,<6
+accelerate>=1.0,<2
+demucs==4.1.0

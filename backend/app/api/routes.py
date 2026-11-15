@@ -8,6 +8,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import Response
+import soundfile as sf
 from starlette.concurrency import run_in_threadpool
 
 from .. import config
@@ -16,6 +17,7 @@ from ..core.jobs import Job, jobs
 from ..core.memory_manager import memory_manager
 from ..core.telemetry import telemetry
 from ..core.torch_utils import configure_ada_lovelace
+from ..engines import pipeline
 from ..music import lyricist, presets
 from ..music.synth import build_arrangement
 from ..services import mixdown, ollama, projects
@@ -212,7 +214,7 @@ async def generate_lyrics(pid: str, req: LyricsRequest) -> dict:
             jobs.update(job, 0.97, "rilascio VRAM")
         out = [{k: s.get(k, "") for k in ("name", "type", "text", "flow")} for s in ctx.sections]
         p = projects.load(pid)
-        p["lyrics"] = {"sections": out}
+        p["lyrics"] = {"sections": out, "language": req.language}
         projects.save(p)
         tps = round(stats["tokens"] / stats["seconds"], 1) if stats["seconds"] else None
         return {"sections": out, "targets": targets, "model": node.model, "tokens": stats["tokens"], "tokens_per_s": tps}
@@ -267,14 +269,58 @@ async def delete_project(pid: str) -> dict:
     return {"ok": True}
 
 
+def _submit_ai_generation(p: dict, req: GenerateRequest) -> dict:
+    """Step 3: real engines -> VRAM purge -> Demucs -> timeline stems."""
+    seed = req.seed if req.seed is not None else random.randint(0, 2 ** 31 - 1)
+    try:
+        plan = pipeline.plan(req.engine, req.mode, p, seed)
+    except pipeline.PipelineError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    needed = [pipeline.ENGINE_NODES[req.engine]] + (["stem_splitter"] if req.separate_stems else [])
+    for name in needed:
+        node = memory_manager.get(name)
+        if not node.available:
+            raise HTTPException(400, node.availability_reason() or f"{node.spec.label} non disponibile")
+    take = f"take{len(p.get('renders', [])) + 1}"
+    out_dir = str(projects.render_dir(p["id"], f"{take}_{req.engine}"))
+
+    async def runner(job: Job):
+        def update(frac: float, msg: str) -> None:
+            jobs.update(job, frac, msg)
+
+        async def save_mix(mix) -> None:
+            await run_in_threadpool(sf.write, projects.audio_path(p["id"], f"{take}_mix.wav"),
+                                    mix, config.SAMPLE_RATE, subtype="PCM_24")
+
+        stems = await pipeline.produce(plan, p["settings"], out_dir, update, req.separate_stems, save_mix)
+        memory_manager.set_stage("writing 24-bit stems")
+        jobs.update(job, 0.93, "scrittura stem 24-bit nella timeline")
+        await run_in_threadpool(projects.write_stems, p, stems, req.engine, take)
+        peaks = {n: memory_manager.runtime(n).last_peak_vram_gb for n in needed}
+        p.setdefault("renders", []).append({
+            "take": take, "engine": req.engine, "mode": req.mode, "seed": seed,
+            "separated": req.separate_stems, "planned_seconds": round(plan.seconds, 2),
+            "seconds": round(len(next(iter(stems.values()))) / config.SAMPLE_RATE, 2),
+            "vocals_from_lyricist": bool(plan.lyrics), "peak_vram_gb": peaks,
+        })
+        projects.save(p)
+        return {"project": p, "seed": seed, "peak_vram_gb": peaks}
+
+    return jobs.submit("generate", runner).public()
+
+
 @router.post("/projects/{pid}/generate")
 async def generate(pid: str, req: GenerateRequest) -> dict:
     p = _project_or_404(pid)
     if req.settings is not None:
         p["settings"] = _settings_dict(req.settings)
         projects.save(p)
+    if req.lyrics is not None:
+        p["lyrics"] = {"sections": [x.model_dump() for x in req.lyrics],
+                       "language": req.language or p.get("lyrics", {}).get("language", "it")}
+        projects.save(p)
     if req.engine != "test_synth":
-        raise HTTPException(400, f"Engine '{req.engine}' arriva nello Step 3. Usa 'test_synth'.")
+        return _submit_ai_generation(p, req)
     s = p["settings"]
     seed = req.seed if req.seed is not None else random.randint(0, 2 ** 31 - 1)
     arrangement = build_arrangement(s["bpm"], s["key"], s["substyle"], s["structure"], seed=seed,

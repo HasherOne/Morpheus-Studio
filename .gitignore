@@ -10,3 +10,5 @@ backend/data/*
 !backend/data/.gitkeep
 *.log
 .env
+# Isolated audio engines (ACE-Step / YuE2 repos, venvs, checkpoints)
+/engines/

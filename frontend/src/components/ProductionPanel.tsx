@@ -1,20 +1,39 @@
-import { AudioWaveform, Drum, Loader2, Mic2, Scissors, Upload, Wand2 } from 'lucide-react'
+import { AlertTriangle, AudioWaveform, Drum, FileText, Loader2, Mic2, Scissors, Upload, Wand2 } from 'lucide-react'
 import clsx from 'clsx'
 import { useRef } from 'react'
 import { useStudio, type Engine } from '../store/useStudio'
 
-const ENGINES: { id: Engine; label: string; desc: string; step: number; modes: ('beat' | 'full')[] }[] = [
-  { id: 'test_synth', label: 'Test Synth', desc: 'DSP procedurale · CPU · stems di test', step: 1, modes: ['beat', 'full'] },
-  { id: 'musicgen', label: 'MusicGen-Large', desc: 'AudioCraft · fp16 · strumentali', step: 3, modes: ['beat'] },
-  { id: 'ace_step', label: 'ACE-Step', desc: 'Beat + voce rappata · bf16', step: 3, modes: ['full'] },
-  { id: 'yue', label: 'YuE', desc: 'Song completa lyrics-to-song · int8', step: 3, modes: ['full'] },
+type Mode = 'beat' | 'full'
+
+const ENGINES: { id: Engine; node: string; label: string; desc: string; modes: Mode[] }[] = [
+  { id: 'test_synth', node: 'test_synth', label: 'Test Synth', desc: 'DSP procedurale · CPU · stems di test', modes: ['beat', 'full'] },
+  { id: 'musicgen', node: 'beatmaker', label: 'MusicGen-Large', desc: 'Stereo · fp16 · strumentali', modes: ['beat'] },
+  { id: 'ace_step', node: 'full_song', label: 'ACE-Step 1.5', desc: 'Beat o Beat + Voce · bf16 · LM offload', modes: ['beat', 'full'] },
+  { id: 'yue', node: 'yue', label: 'YuE2', desc: 'Song completa con voce · bf16 + fp8', modes: ['full'] },
 ]
 
 const JOB_LABELS: Record<string, string> = { generate: 'Generazione', lyrics: 'AI Lyricist', lyricist_pull: 'Download modello' }
 
 export function ProductionPanel() {
-  const { engineChoice, setEngineChoice, mode, setMode, separateStems, setSeparateStems, generate, activeJob, importFile, project } =
+  const { engineChoice, setEngineChoice, mode, setMode, separateStems, setSeparateStems, generate, activeJob, importFile, project, nodes } =
     useStudio()
+  const nodeOf = (name: string) => nodes.find((n) => n.name === name)
+  const usable = (e: (typeof ENGINES)[number]) => nodeOf(e.node)?.available !== false
+  const demucs = nodeOf('stem_splitter')
+  const demucsOk = demucs?.available !== false
+  const vocalEngine = mode === 'full' && engineChoice !== 'test_synth'
+  const lyricBars = (project?.lyrics.sections ?? []).reduce(
+    (n, s) => n + s.text.split('\n').filter((l) => l.trim() && !/^flow\s*:/i.test(l.trim())).length,
+    0,
+  )
+  const pickMode = (m: Mode) => {
+    setMode(m)
+    const current = ENGINES.find((e) => e.id === engineChoice)
+    if (current && !current.modes.includes(m)) {
+      const next = ENGINES.find((e) => e.id !== 'test_synth' && e.modes.includes(m) && usable(e)) ?? ENGINES[0]
+      setEngineChoice(next.id)
+    }
+  }
   const fileRef = useRef<HTMLInputElement>(null)
   const busy = !!activeJob && activeJob.status !== 'done' && activeJob.status !== 'error'
   const generating = busy && activeJob?.kind === 'generate'
@@ -34,7 +53,7 @@ export function ProductionPanel() {
             ] as const).map(([m, label, icon]) => (
               <button
                 key={m}
-                onClick={() => setMode(m)}
+                onClick={() => pickMode(m)}
                 className={clsx(
                   'flex flex-col items-center gap-1 rounded-xl border py-2.5 text-xs font-semibold transition',
                   mode === m ? 'border-neon/70 bg-neon/15 text-white shadow-neon' : 'border-edge bg-abyss text-mist hover:text-white',
@@ -51,11 +70,15 @@ export function ProductionPanel() {
           <span className="panel-title">Motore audio</span>
           <div className="mt-1.5 space-y-1">
             {ENGINES.map((e) => {
-              const locked = e.step > 1
+              const info = nodeOf(e.node)
+              const missing = info?.available === false
+              const wrongMode = !e.modes.includes(mode)
+              const locked = missing || wrongMode
               return (
                 <button
                   key={e.id}
                   disabled={locked}
+                  title={missing ? (info?.availability_reason ?? '') : wrongMode ? `Non supporta "${mode === 'beat' ? 'Solo Beat' : 'Beat + Voce'}"` : info?.model_id}
                   onClick={() => setEngineChoice(e.id)}
                   className={clsx(
                     'w-full rounded-lg border px-2.5 py-1.5 text-left transition',
@@ -65,14 +88,32 @@ export function ProductionPanel() {
                 >
                   <div className="flex items-center justify-between text-xs font-semibold text-slate-100">
                     {e.label}
-                    {locked && <span className="chip text-[9px]">Step {e.step}</span>}
+                    {missing ? (
+                      <span className="chip text-[9px]">da installare</span>
+                    ) : (
+                      info && info.est_vram_gb > 0 && <span className="font-mono text-[9px] text-mist">~{info.est_vram_gb} GB</span>
+                    )}
                   </div>
-                  <div className="text-[10px] text-mist">{e.desc}</div>
+                  <div className="text-[10px] text-mist">{missing ? info?.availability_reason : e.desc}</div>
                 </button>
               )
             })}
           </div>
         </div>
+
+        {vocalEngine && (
+          <div
+            className={clsx(
+              'flex items-start gap-2 rounded-lg border px-2.5 py-2 text-[10.5px]',
+              lyricBars ? 'border-cyber/40 bg-cyber/5 text-cyber-soft' : 'border-amber-500/40 bg-amber-500/5 text-amber-300',
+            )}
+          >
+            {lyricBars ? <FileText size={13} className="mt-px shrink-0" /> : <AlertTriangle size={13} className="mt-px shrink-0" />}
+            {lyricBars
+              ? `Voce dal testo dell'AI Lyricist: ${lyricBars} barre inviate automaticamente al motore.`
+              : 'Nessun testo: scrivi o genera le barre nella scheda AI Lyricist prima di generare la voce.'}
+          </div>
+        )}
 
         <label className="flex cursor-pointer items-center justify-between rounded-lg border border-edge bg-abyss px-2.5 py-2">
           <span className="flex items-center gap-2 text-xs">
@@ -82,12 +123,19 @@ export function ProductionPanel() {
               <div className="text-[10px] text-mist">Drums · Bass/808 · Melody · Vocals</div>
             </span>
           </span>
-          <input type="checkbox" className="accent-[#b14bff]" checked={separateStems} onChange={(e) => setSeparateStems(e.target.checked)} />
+          <input
+            type="checkbox"
+            className="accent-[#b14bff]"
+            disabled={engineChoice !== 'test_synth' && !demucsOk}
+            title={demucsOk ? undefined : (demucs?.availability_reason ?? '')}
+            checked={separateStems && (engineChoice === 'test_synth' || demucsOk)}
+            onChange={(e) => setSeparateStems(e.target.checked)}
+          />
         </label>
 
         <button
           onClick={() => void generate()}
-          disabled={busy}
+          disabled={busy || (vocalEngine && !lyricBars)}
           className="group relative w-full overflow-hidden rounded-xl border border-neon/70 bg-gradient-to-r from-neon-deep/70 via-neon/40 to-cyber/40 py-3 text-sm font-bold tracking-wider text-white shadow-neon transition hover:brightness-125 disabled:opacity-70"
         >
           <span className="relative z-10 flex items-center justify-center gap-2">

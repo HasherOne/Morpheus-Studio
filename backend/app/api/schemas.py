@@ -38,6 +38,9 @@ class GenerateRequest(BaseModel):
     separate_stems: bool = True
     seed: int | None = None
     settings: StyleSettings | None = None
+    # current AI Lyricist editor content, sung by ACE-Step / YuE in "full" mode
+    lyrics: list[LyricsSectionIn] | None = None
+    language: Literal["it", "en"] | None = None
 
 
 class ChannelState(BaseModel):
@@ -72,8 +75,12 @@ class LyricsRequest(BaseModel):
     theme: str = Field("", max_length=400)
     language: Literal["it", "en"] = "it"
     model: str | None = None
-    temperature: float = Field(0.9, ge=0.1, le=1.5)
+    temperature: float = Field(0.75, ge=0.1, le=1.5)
 
 
 class PullRequest(BaseModel):
     model: str = Field(..., min_length=1, max_length=120)
+
+
+GenerateRequest.model_rebuild()
+ProjectUpdate.model_rebuild()

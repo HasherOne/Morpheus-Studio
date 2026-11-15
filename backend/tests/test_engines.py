@@ -1,0 +1,254 @@
+"""Unit tests for the Step 3 engine glue (no GPU, no model weights)."""
+from __future__ import annotations
+
+import asyncio
+import sys
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from app.engines import pipeline, prompts, stitch  # noqa: E402
+from app.engines.demucs_node import map_stems  # noqa: E402
+
+SETTINGS = {"genre": "Trap", "substyle": "drill", "bpm": 140, "key": "F# Minor", "prompt": "",
+            "structure": [{"name": "Intro", "type": "intro", "bars": 4},
+                          {"name": "Strofa 1", "type": "verse", "bars": 8}]}
+LYRICS = {"language": "it", "sections": [
+    {"name": "Intro", "type": "intro", "text": "", "flow": ""},
+    {"name": "Strofa 1", "type": "verse", "text": "Barra uno *skrt*\nFlow: in levare\nBarra due (yeah)"},
+]}
+
+
+def project(lyrics=LYRICS):
+    return {"settings": SETTINGS, "lyrics": lyrics}
+
+
+class PromptTests(unittest.TestCase):
+    def test_tagged_lyrics_keeps_order_drops_flow_and_empty(self):
+        self.assertEqual(prompts.tagged_lyrics(project()),
+                         "[Verse]\nBarra uno (skrt)\nBarra due (yeah)")
+
+    def test_song_seconds_from_structure(self):
+        self.assertAlmostEqual(prompts.song_seconds(SETTINGS), 12 * 4 * 60 / 140)
+
+    def test_caption_mentions_vocals_only_when_requested(self):
+        self.assertIn("rap vocals", prompts.caption(SETTINGS, True))
+        self.assertIn("instrumental", prompts.caption(SETTINGS, False))
+
+
+class PlanTests(unittest.TestCase):
+    def test_full_mode_feeds_lyricist_text_to_vocal_engine(self):
+        p = pipeline.plan("ace_step", "full", project(), 7)
+        self.assertIn("Barra uno", p.lyrics)
+        self.assertEqual(p.language, "it")
+
+    def test_yue_caption_starts_with_language(self):
+        self.assertTrue(pipeline.plan("yue", "full", project(), 1).caption.startswith("Italian, "))
+
+    def test_beat_mode_sends_no_lyrics(self):
+        self.assertEqual(pipeline.plan("ace_step", "beat", project(), 1).lyrics, "")
+
+    def test_full_mode_without_lyrics_is_rejected(self):
+        with self.assertRaises(pipeline.PipelineError):
+            pipeline.plan("yue", "full", project({"sections": []}), 1)
+
+    def test_invalid_engine_mode_combinations(self):
+        with self.assertRaises(pipeline.PipelineError):
+            pipeline.plan("musicgen", "full", project(), 1)
+        with self.assertRaises(pipeline.PipelineError):
+            pipeline.plan("yue", "beat", project(), 1)
+
+
+class AudioTests(unittest.TestCase):
+    def test_to_timeline_resamples_and_makes_stereo(self):
+        out = pipeline.to_timeline(np.zeros((1, 48000), np.float32), 48000)
+        self.assertEqual(out.shape, (44100, 2))
+
+    def test_demucs_other_becomes_melody(self):
+        stems = map_stems(["drums", "bass", "other", "vocals"], np.zeros((4, 2, 10)))
+        self.assertEqual(sorted(stems), ["bass", "drums", "melody", "vocals"])
+
+
+LONG = {"genre": "Trap", "substyle": "drill", "bpm": 120, "key": "C Minor", "prompt": "",
+        "structure": [{"name": "Intro", "type": "intro", "bars": 4},
+                      {"name": "Strofa 1", "type": "verse", "bars": 8},
+                      {"name": "Ritornello", "type": "chorus", "bars": 4},
+                      {"name": "Strofa 2", "type": "verse", "bars": 8},
+                      {"name": "Outro", "type": "outro", "bars": 4}]}
+
+
+def long_project():
+    text = lambda n, w: "\n".join(f"{w} {i}" for i in range(n))  # noqa: E731
+    return {"settings": LONG, "lyrics": {"language": "it", "sections": [
+        {"name": "Intro", "type": "intro", "text": ""},
+        {"name": "Strofa 1", "type": "verse", "text": text(8, "uno")},
+        {"name": "Ritornello", "type": "chorus", "text": text(4, "rit")},
+        {"name": "Strofa 2", "type": "verse", "text": text(8, "due")},
+        {"name": "Outro", "type": "outro", "text": text(2, "fine")},
+    ]}}
+
+
+class SegmentTests(unittest.TestCase):
+    def test_short_song_is_one_segment_with_pad_and_line_time(self):
+        segs = prompts.vocal_segments(project())
+        bar = 240 / 140
+        self.assertEqual(len(segs), 1)
+        self.assertAlmostEqual(segs[0].duration, round(12 * bar + 6 * bar + 2 * 2.5, 2))
+
+    def test_long_song_split_by_section_pad_only_on_first(self):
+        segs = prompts.vocal_segments(long_project())
+        self.assertEqual([s.names for s in segs],
+                         [["Intro", "Strofa 1"], ["Ritornello"], ["Strofa 2", "Outro"]])
+        bar = 2.0
+        self.assertEqual([s.duration for s in segs],
+                         [12 * bar + 6 * bar + 8 * 2.5, 4 * bar + 4 * 2.5, 12 * bar + 10 * 2.5])
+        self.assertTrue(segs[0].lyrics.startswith("[Verse]\nuno 0"))
+        self.assertIn("[Outro]\nfine 0", segs[2].lyrics)
+
+    def test_plan_total_is_sum_of_segments(self):
+        p = pipeline.plan("ace_step", "full", long_project(), 1)
+        self.assertAlmostEqual(p.seconds, sum(s.duration for s in p.segments))
+
+
+class StitchTests(unittest.TestCase):
+    def test_crossfade_keeps_everything_but_the_overlap(self):
+        a, b = np.ones((2, 1000), np.float32), np.ones((2, 500), np.float32)
+        out = stitch.crossfade_concat([a, b], 1000, ms=80)
+        self.assertEqual(out.shape, (2, 1420))
+        self.assertTrue(np.all(out[:, 950] > 0.99))
+
+    def test_fade_out_never_changes_length(self):
+        x = np.ones((2, 3000), np.float32)
+        y = stitch.fade_out(x, 1000, 1.5)
+        self.assertEqual(y.shape, x.shape)
+        self.assertAlmostEqual(float(y[0, -1]), 0.0, places=5)
+        self.assertEqual(float(y[0, 1000]), 1.0)
+
+
+class OrderingTests(unittest.TestCase):
+    def test_generator_released_before_demucs_loads(self):
+        events: list[str] = []
+
+        class FakeManager:
+            def set_stage(self, _):
+                pass
+
+            def free_vram_gb(self):
+                return 15.0
+
+            def activate(self, name):
+                mgr = self
+
+                class Ctx:
+                    async def __aenter__(self):
+                        events.append(f"load:{name}")
+                        return mgr
+
+                    async def __aexit__(self, *exc):
+                        events.append(f"release:{name}")
+
+                return Ctx()
+
+            def generate(self, *a):
+                return np.zeros((2, 32000), np.float32), 32000
+
+            def separate(self, audio, sr, prog):
+                return {"drums": audio, "bass": audio, "melody": audio, "vocals": audio}, sr
+
+        async def save(_):
+            events.append("save_mix")
+
+        p = pipeline.plan("musicgen", "beat", project(), 3)
+        with patch.object(pipeline, "memory_manager", FakeManager()):
+            stems = asyncio.run(pipeline.produce(p, SETTINGS, "/tmp", lambda f, m: None, True, save))
+        self.assertEqual(events, ["load:beatmaker", "release:beatmaker", "save_mix",
+                                  "load:stem_splitter", "release:stem_splitter"])
+        self.assertEqual(sorted(stems), ["bass", "drums", "melody", "vocals"])
+
+    def test_ace_sections_share_one_activation_and_join_full_length(self):
+        calls: list[float] = []
+        events: list[str] = []
+
+        class Node:
+            def generate(self, req, prog):
+                calls.append(req["duration"])
+                return np.ones((2, int(req["duration"] * 100)), np.float32), 100
+
+        class Manager:
+            def set_stage(self, _):
+                pass
+
+            def activate(self, name):
+                class Ctx:
+                    async def __aenter__(self):
+                        events.append(name)
+                        return Node()
+
+                    async def __aexit__(self, *exc):
+                        pass
+                return Ctx()
+
+        p = pipeline.plan("ace_step", "full", long_project(), 5)
+        with patch.object(pipeline, "memory_manager", Manager()):
+            audio, sr = asyncio.run(pipeline.generate_mix(p, LONG, "/tmp", lambda f, m: None))
+        self.assertEqual(events, ["full_song"])
+        self.assertEqual(calls, [s.duration for s in p.segments])
+        overlap = 2 * int(sr * stitch.CROSSFADE_MS / 1000)
+        self.assertEqual(audio.shape[1], int(sum(calls) * 100) - overlap)
+        self.assertAlmostEqual(float(audio[0, -1]), 0.0, places=5)
+
+
+class WorkerProtocolTests(unittest.TestCase):
+    def test_worker_roundtrip_and_shutdown(self):
+        from app import config
+        from app.core.memory_manager import NodeSpec
+        from app.engines.worker import WorkerNode
+
+        with tempfile.TemporaryDirectory() as tmp:
+            venv = Path(tmp) / "fake" / ".venv"
+            venv.mkdir(parents=True)
+            workers = Path(tmp) / "workers"
+            workers.mkdir()
+            (workers / "_protocol.py").write_text((config.WORKERS_DIR / "_protocol.py").read_text())
+            (workers / "fake_worker.py").write_text(textwrap.dedent("""
+                import os, sys
+                sys.path.insert(0, os.path.dirname(__file__))
+                import _protocol as proto
+                print("noise from a library")
+                def run(state, req):
+                    proto.progress(0.5, "half")
+                    return {"echo": req["x"] * state}
+                proto.serve(lambda: 2, run)
+            """))
+
+            class Fake(WorkerNode):
+                env_name, script = "fake", "fake_worker.py"
+                spec = NodeSpec("fake", "Fake", "", "none", "fp32", 0.0)
+
+                @property
+                def python(self) -> Path:
+                    return Path(sys.executable)
+
+            node = Fake()
+            seen = []
+            with patch.object(config, "ENGINES_DIR", Path(tmp)), \
+                    patch.object(config, "WORKERS_DIR", workers):
+                self.assertFalse(node.available)
+                (venv / "morpheus_ready").write_text("ok")
+                self.assertTrue(node.available)
+                node.load()
+                self.assertEqual(node.call({"x": 21}, lambda f, m: seen.append(m))["echo"], 42)
+                proc = node.proc
+                node.unload()
+            self.assertEqual(seen, ["half"])
+            self.assertIsNotNone(proc.poll())
+
+
+if __name__ == "__main__":
+    unittest.main()

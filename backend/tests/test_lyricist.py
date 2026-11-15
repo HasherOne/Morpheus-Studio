@@ -1,0 +1,43 @@
+"""Prompt rules of the AI Lyricist (no Ollama needed)."""
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from app.api.schemas import LyricsRequest  # noqa: E402
+from app.music import lyricist  # noqa: E402
+
+
+def ctx(lang: str) -> lyricist.SongContext:
+    return lyricist.SongContext("drill", "Trap", 142, "F# Minor", "dark", "", lang)
+
+
+class SystemPromptTests(unittest.TestCase):
+    def test_italian_prompt_has_ghostwriter_rules_and_style_example(self):
+        text = lyricist.system_prompt(ctx("it"))
+        self.assertIn("ghostwriter", text)
+        self.assertIn("AABB", text)
+        self.assertIn("ABAB", text)
+        self.assertIn("uno ogni 4 righe", text)
+        self.assertIn("Cresciuto dove il cemento non lascia passare il sole", text)
+
+    def test_no_syllable_quota_in_any_language(self):
+        for lang in ("it", "en"):
+            text = lyricist.system_prompt(ctx(lang)).lower()
+            self.assertNotRegex(text, r"\d+\s*-\s*\d+\s*(sillabe|syllables)")
+
+    def test_example_exchange_matches_output_format(self):
+        bars = lyricist.messages(ctx("it"), lyricist.SectionTask(0, "Strofa", "verse", 4))[2]["content"]
+        lines, flow = lyricist.parse(bars, 4)
+        self.assertEqual(len(lines), 4)
+        self.assertTrue(flow)
+
+    def test_default_temperature(self):
+        self.assertEqual(LyricsRequest.model_fields["temperature"].default, 0.75)
+
+
+if __name__ == "__main__":
+    unittest.main()

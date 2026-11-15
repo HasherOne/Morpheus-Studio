@@ -1,6 +1,6 @@
 """Neural node catalogue. Step 1 ships the Test Synth and the Tensor-Core
-probe, Step 2 the Ollama-backed AI Lyricist; audio AI nodes are registered as
-dormant placeholders until Step 3."""
+probe, Step 2 the Ollama-backed AI Lyricist, Step 3 the audio engines
+(see ``app.engines``)."""
 from __future__ import annotations
 
 import threading
@@ -115,22 +115,6 @@ class TensorProbeNode(NeuralNode):
         return result
 
 
-class PlannedNode(NeuralNode):
-    def __init__(self, spec: NodeSpec) -> None:
-        super().__init__()
-        self.spec = spec
-
-    @property
-    def available(self) -> bool:
-        return False
-
-    def availability_reason(self) -> str | None:
-        return f"In arrivo nello Step {self.spec.step}"
-
-    def load(self) -> None:  # pragma: no cover
-        raise RuntimeError(self.availability_reason())
-
-
 class LyricistNode(NeuralNode):
     """Local LLM served by Ollama (GGUF Q4_K_M = 4-bit weights on Tensor Cores).
 
@@ -215,19 +199,13 @@ class LyricistNode(NeuralNode):
             super().unload()
 
 
-PLANNED = [
-    NodeSpec("beatmaker", "Beatmaker · MusicGen", "Strumentali ad alta fedeltà da prompt sonoro.",
-             "facebook/musicgen-large", "fp16", 8.5, step=3, tags=["audio", "instrumental"]),
-    NodeSpec("full_song", "Full Production · ACE-Step", "Traccia completa beat + voce rappata sul testo.",
-             "ACE-Step/ACE-Step-v1-3.5B", "bf16", 10.0, step=3, tags=["audio", "vocals"]),
-    NodeSpec("stem_splitter", "Stem Splitter · Demucs", "Separazione in Drums, Bass/808, Melody, Vocals.",
-             "htdemucs_ft", "fp16", 3.0, step=3, tags=["audio", "separation"]),
-]
-
-
 def register_all() -> None:
     memory_manager.register(TestSynthNode())
     memory_manager.register(TensorProbeNode())
     memory_manager.register(LyricistNode())
-    for spec in PLANNED:
-        memory_manager.register(PlannedNode(spec))
+    from ..engines.demucs_node import DemucsNode
+    from ..engines.musicgen import MusicGenNode
+    from ..engines.vocal import AceStepNode, YuENode
+
+    for node in (MusicGenNode(), AceStepNode(), YuENode(), DemucsNode()):
+        memory_manager.register(node)

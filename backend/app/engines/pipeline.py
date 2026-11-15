@@ -1,0 +1,142 @@
+"""Step 3 production pipeline.
+
+engine node (MusicGen / ACE-Step / YuE2) -> release + VRAM purge -> Demucs node
+-> four timeline stems. The two GPU phases are separate ``activate`` blocks, so
+the generator is fully unloaded before Demucs is even loaded."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from math import gcd
+from typing import Any, Awaitable, Callable
+
+import numpy as np
+from scipy.signal import resample_poly
+from starlette.concurrency import run_in_threadpool
+
+from ..config import SAMPLE_RATE
+from ..core.memory_manager import memory_manager
+from . import prompts, stitch
+
+Update = Callable[[float, str], None]
+ENGINE_NODES = {"musicgen": "beatmaker", "ace_step": "full_song", "yue": "yue"}
+VOCAL_ENGINES = {"ace_step", "yue"}
+_LANG_NAMES = {"it": "Italian", "en": "English"}
+
+
+class PipelineError(ValueError):
+    """Request that cannot run (wrong engine/mode combination, missing lyrics)."""
+
+
+@dataclass
+class Plan:
+    engine: str
+    mode: str
+    seed: int
+    seconds: float
+    caption: str
+    lyrics: str
+    language: str
+    segments: list[prompts.Segment] = field(default_factory=list)
+
+
+def plan(engine: str, mode: str, project: dict[str, Any], seed: int) -> Plan:
+    """Validate the request and derive every engine input from the project."""
+    if engine == "musicgen" and mode == "full":
+        raise PipelineError("MusicGen genera solo strumentali: per Beat + Voce usa ACE-Step o YuE2")
+    if engine == "yue" and mode == "beat":
+        raise PipelineError("YuE2 genera brani cantati: per il solo beat usa MusicGen o ACE-Step")
+    settings = project["settings"]
+    vocals = mode == "full" and engine in VOCAL_ENGINES
+    lyrics = prompts.tagged_lyrics(project) if vocals else ""
+    if vocals and not lyrics:
+        raise PipelineError("Beat + Voce: scrivi o genera prima il testo nell'AI Lyricist")
+    language = prompts.lyrics_language(project)
+    caption = prompts.caption(settings, vocals)
+    if engine == "yue":
+        caption = f"{_LANG_NAMES[language]}, {caption}"
+    seconds = prompts.song_seconds(settings)
+    segments: list[prompts.Segment] = []
+    if engine == "ace_step":
+        segments = (prompts.vocal_segments(project) if vocals
+                    else [prompts.Segment([], "", round(seconds, 2))])
+        seconds = sum(s.duration for s in segments)
+    return Plan(engine, mode, seed, seconds, caption, lyrics, language, segments)
+
+
+def worker_request(p: Plan, settings: dict[str, Any], out_dir: str,
+                   seg: prompts.Segment | None = None) -> dict[str, Any]:
+    """JSON payload for the ACE-Step / YuE2 workers (one ACE-Step segment if given)."""
+    lyrics, duration = (seg.lyrics, seg.duration) if seg else (p.lyrics, round(p.seconds, 2))
+    return {"caption": p.caption, "lyrics": lyrics, "language": p.language,
+            "bpm": settings["bpm"], "key": settings["key"], "duration": duration,
+            "seed": p.seed, "out_dir": out_dir}
+
+
+def to_timeline(audio: np.ndarray, sr: int) -> np.ndarray:
+    """(channels, samples) at ``sr`` -> (samples, 2) float32 at the studio rate."""
+    x = np.atleast_2d(np.asarray(audio, dtype=np.float32))
+    if x.shape[0] == 1:
+        x = np.repeat(x, 2, axis=0)
+    x = x[:2]
+    if sr != SAMPLE_RATE:
+        g = gcd(sr, SAMPLE_RATE)
+        x = resample_poly(x, SAMPLE_RATE // g, sr // g, axis=1)
+    return np.clip(x.T, -1.0, 1.0).astype(np.float32)
+
+
+def _scaled(update: Update, lo: float, hi: float) -> Update:
+    def inner(frac: float, msg: str) -> None:
+        memory_manager.set_stage(msg)
+        update(lo + (hi - lo) * max(0.0, min(1.0, frac)), msg)
+    return inner
+
+
+def _ace_segments(node: Any, p: Plan, settings: dict[str, Any], out_dir: str,
+                  update: Update) -> tuple[np.ndarray, int]:
+    """Render every ACE-Step segment with the same loaded model, then crossfade them."""
+    chunks, sr, n = [], 0, len(p.segments)
+    for i, seg in enumerate(p.segments):
+        label = " + ".join(seg.names) or "strumentale"
+        prog = _scaled(update, 0.05 + 0.53 * i / n, 0.05 + 0.53 * (i + 1) / n)
+        prog(0.0, f"ACE-Step · sezione {i + 1}/{n}: {label} ({seg.duration:.0f}s)")
+        audio, sr = node.generate(worker_request(p, settings, out_dir, seg), prog)
+        chunks.append(audio)
+    return stitch.crossfade_concat(chunks, sr), sr
+
+
+async def generate_mix(p: Plan, settings: dict[str, Any], out_dir: str,
+                       update: Update) -> tuple[np.ndarray, int]:
+    """GPU phase 1: run the selected engine; the node is released on exit."""
+    node_name = ENGINE_NODES[p.engine]
+    update(0.03, f"risveglio nodo {node_name}")
+    prog = _scaled(update, 0.05, 0.58)
+    async with memory_manager.activate(node_name) as node:
+        if p.engine == "musicgen":
+            return await run_in_threadpool(node.generate, p.caption, p.seconds, p.seed, prog)
+        if p.segments:
+            audio, sr = await run_in_threadpool(_ace_segments, node, p, settings, out_dir, update)
+        else:
+            audio, sr = await run_in_threadpool(node.generate, worker_request(p, settings, out_dir), prog)
+        return (stitch.fade_out(audio, sr) if p.lyrics else audio), sr
+
+
+async def split_stems(audio: np.ndarray, sr: int, update: Update) -> dict[str, np.ndarray]:
+    """GPU phase 2: Demucs, started only after the generator has been purged."""
+    free = memory_manager.free_vram_gb()
+    update(0.6, "VRAM liberata" + (f" ({free:.1f} GB liberi)" if free is not None else "")
+           + " · avvio Demucs")
+    async with memory_manager.activate("stem_splitter") as node:
+        stems, rate = await run_in_threadpool(node.separate, audio, sr, _scaled(update, 0.62, 0.9))
+    return {k: to_timeline(v, rate) for k, v in stems.items()}
+
+
+async def produce(p: Plan, settings: dict[str, Any], out_dir: str, update: Update,
+                  separate: bool, save_mix: Callable[[np.ndarray], Awaitable[None]]
+                  ) -> dict[str, np.ndarray]:
+    """Full chain; the raw mix is saved before separation so it is never lost."""
+    audio, sr = await generate_mix(p, settings, out_dir, update)
+    mix = to_timeline(audio, sr)
+    await save_mix(mix)
+    if not separate:
+        return {"mix": mix}
+    return await split_stems(audio, sr, update)

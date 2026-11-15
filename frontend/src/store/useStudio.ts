@@ -273,7 +273,7 @@ export const useStudio = create<StudioState>((set, get) => {
     probeResult: null,
     bottomTab: 'mixer',
     lyricist: null,
-    lyricOpts: { model: null, theme: '', language: 'it', temperature: 0.9 },
+    lyricOpts: { model: null, theme: '', language: 'it', temperature: 0.75 },
     writing: null,
     toasts: [],
 
@@ -372,11 +372,18 @@ export const useStudio = create<StudioState>((set, get) => {
       if (!p) p = await get().newProject()
       try {
         get().pause()
+        const { engineChoice, mode, separateStems, settings, lyricOpts } = get()
+        const vocal = mode === 'full' && engineChoice !== 'test_synth'
+        const sections = get().project?.lyrics.sections ?? []
         const job = await api.generate(p.id, {
-          engine: get().engineChoice,
-          mode: get().mode,
-          separate_stems: get().separateStems,
-          settings: get().settings,
+          engine: engineChoice,
+          mode,
+          separate_stems: separateStems,
+          settings,
+          ...(vocal && {
+            lyrics: sections.map(({ name, type, text, flow }) => ({ name, type, text, flow: flow ?? '' })),
+            language: lyricOpts.language,
+          }),
         })
         waitJob(job)
       } catch (e) {

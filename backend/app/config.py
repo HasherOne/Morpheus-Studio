@@ -19,9 +19,27 @@ VRAM_CEILING_FRACTION = float(os.environ.get("MORPHEUS_VRAM_CEILING", "0.92"))
 for _d in (DATA_DIR, PROJECTS_DIR, MODELS_DIR):
     _d.mkdir(parents=True, exist_ok=True)
 
+# Keep every downloaded weight (HF hub + torch hub/Demucs) inside the studio folder.
+os.environ.setdefault("HF_HOME", str(MODELS_DIR / "hf"))
+os.environ.setdefault("TORCH_HOME", str(MODELS_DIR / "torch"))
+
 # AI Lyricist (Step 2): local LLM served by Ollama.
 OLLAMA_HOST = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
 if not OLLAMA_HOST.startswith("http"):
     OLLAMA_HOST = f"http://{OLLAMA_HOST}"
 LYRICIST_MODEL = os.environ.get("MORPHEUS_LYRICIST_MODEL", "llama3.1:8b")
 LYRICIST_NUM_CTX = int(os.environ.get("MORPHEUS_LYRICIST_CTX", "4096"))
+
+# Audio engines (Step 3).
+# Peak VRAM budget for any single audio node (user requirement: < 14 GB on a 16 GB card).
+VRAM_PEAK_GB = float(os.environ.get("MORPHEUS_VRAM_PEAK_GB", "14"))
+ENGINES_DIR = Path(os.environ.get("MORPHEUS_ENGINES_DIR", ROOT_DIR / "engines"))
+WORKERS_DIR = BACKEND_DIR / "workers"
+MUSICGEN_MODEL = os.environ.get("MORPHEUS_MUSICGEN_MODEL", "facebook/musicgen-stereo-large")
+MUSICGEN_MAX_S = float(os.environ.get("MORPHEUS_MUSICGEN_MAX_S", "120"))
+DEMUCS_MODEL = os.environ.get("MORPHEUS_DEMUCS_MODEL", "htdemucs_ft")
+ACESTEP_DIT = os.environ.get("MORPHEUS_ACESTEP_DIT", "acestep-v15-turbo")
+ACESTEP_LM = os.environ.get("MORPHEUS_ACESTEP_LM", "acestep-5Hz-lm-1.7B")
+ACESTEP_LM_BACKEND = os.environ.get("MORPHEUS_ACESTEP_LM_BACKEND", "pt")
+YUE_MODEL = os.environ.get("MORPHEUS_YUE_MODEL", "m-a-p/YuE2-3B")
+YUE_QUANT = os.environ.get("MORPHEUS_YUE_QUANT", "fp8")

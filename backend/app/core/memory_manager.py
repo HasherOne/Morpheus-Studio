@@ -119,6 +119,9 @@ class NeuromorphicMemoryManager:
             raise KeyError(f"Unknown neural node '{name}'")
         return self._nodes[name]
 
+    def runtime(self, name: str) -> NodeRuntime:
+        return self._runtime[name]
+
     @property
     def active_node(self) -> str | None:
         return self._active
@@ -169,7 +172,9 @@ class NeuromorphicMemoryManager:
         if self._cuda_ceiling_applied or not cuda_available():
             return
         torch = get_torch()
-        torch.cuda.set_per_process_memory_fraction(config.VRAM_CEILING_FRACTION, 0)
+        total = torch.cuda.get_device_properties(0).total_memory / _GB
+        fraction = min(config.VRAM_CEILING_FRACTION, config.VRAM_PEAK_GB / total)
+        torch.cuda.set_per_process_memory_fraction(fraction, 0)
         self._cuda_ceiling_applied = True
 
     @staticmethod

@@ -78,7 +78,15 @@ export interface Project {
   settings: StyleSettings
   lyrics: { sections: LyricsSection[] }
   tracks: TrackInfo[]
-  renders: { take: string; engine: string; mode: string; seed: number }[]
+  renders: {
+    take: string
+    engine: string
+    mode: string
+    seed: number
+    planned_seconds?: number
+    vocals_from_lyricist?: boolean
+    peak_vram_gb?: Record<string, number | null>
+  }[]
 }
 
 export interface ProjectSummary {

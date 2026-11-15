@@ -59,7 +59,18 @@ export const api = {
   updateProject: (id: string, patch: Partial<{ name: string; settings: StyleSettings; lyrics: Project['lyrics']; mixer: Record<string, ChannelState> }>) =>
     req<Project>(`/api/projects/${id}`, { method: 'PUT', body: json(patch) }),
   deleteProject: (id: string) => req<{ ok: boolean }>(`/api/projects/${id}`, { method: 'DELETE' }),
-  generate: (id: string, body: { engine: string; mode: 'beat' | 'full'; separate_stems: boolean; settings: StyleSettings; seed?: number }) =>
+  generate: (
+    id: string,
+    body: {
+      engine: string
+      mode: 'beat' | 'full'
+      separate_stems: boolean
+      settings: StyleSettings
+      seed?: number
+      lyrics?: { name: string; type: string; text: string; flow?: string }[]
+      language?: 'it' | 'en'
+    },
+  ) =>
     req<Job>(`/api/projects/${id}/generate`, { method: 'POST', body: json(body) }),
   importTrack: (id: string, file: File) => {
     const fd = new FormData()

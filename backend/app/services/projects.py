@@ -18,6 +18,7 @@ STEM_META = {
     "bass": {"name": "Bass / 808", "color": "#a855f7"},
     "melody": {"name": "Melody", "color": "#22d3ee"},
     "vocals": {"name": "Vocals", "color": "#facc15"},
+    "mix": {"name": "Full Mix", "color": "#8b5cf6"},
 }
 
 
@@ -73,6 +74,15 @@ def list_all() -> list[dict[str, Any]]:
 
 def delete(pid: str) -> None:
     shutil.rmtree(_dir(pid), ignore_errors=True)
+
+
+def render_dir(pid: str, name: str) -> Path:
+    """Scratch folder for raw engine output (kept next to the project's audio)."""
+    if not re.fullmatch(r"[\w\-]+", name):
+        raise ValueError("Invalid render name")
+    path = _dir(pid) / "renders" / name
+    path.mkdir(parents=True, exist_ok=True)
+    return path
 
 
 def audio_path(pid: str, filename: str) -> Path:

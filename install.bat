@@ -60,7 +60,7 @@ if %errorlevel%==0 (
 )
 
 rem ---- 5. Dipendenze backend (con vincolo per non toccare torch) ----
-echo [5/6] Installo le dipendenze backend ...
+echo [5/6] Installo le dipendenze backend ^(FastAPI, Transformers/MusicGen, Demucs^) ...
 "%VPY%" -c "import torch; print('torch=='+torch.__version__)" > "%TEMP%\morpheus_constraints.txt" 2>nul
 "%VPY%" -m pip install -r backend\requirements.txt -c "%TEMP%\morpheus_constraints.txt" || (echo [ERRORE] dipendenze backend fallite & pause & exit /b 1)
 
@@ -81,6 +81,10 @@ echo  ---------------------- Verifica CUDA ----------------------
 "%VPY%" -c "import torch; ok=torch.cuda.is_available(); print('torch', torch.__version__, '| CUDA', torch.version.cuda, '| GPU:', torch.cuda.get_device_name(0) if ok else 'NON DISPONIBILE'); print('Compute capability:', torch.cuda.get_device_capability(0) if ok else '-'); print('FP8 Tensor Core (Ada sm_89):', ok and torch.cuda.get_device_capability(0)>=(8,9))"
 echo  -----------------------------------------------------------
 echo.
+rem ---- Motori vocali Step 3 (ACE-Step 1.5, YuE2) in ambienti isolati ----
+if /i "%~1"=="--engines" (call install_engines.bat || (echo [ERRORE] installazione motori vocali fallita & pause & exit /b 1))
+echo  MusicGen-Large e Demucs sono pronti ^(pesi scaricati al primo uso^).
+echo  Per ACE-Step e YuE2 ^(Beat + Voce^): install_engines.bat  oppure  install.bat --engines
 echo  Installazione completata.  Avvia lo studio con:  start.bat
 echo.
 pause
