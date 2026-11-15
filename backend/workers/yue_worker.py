@@ -53,7 +53,7 @@ def run(pipe, req: dict) -> dict:
                 semantic_sampling=semantic_budget(req.get("duration")), on_progress=on_progress)
     path = song.save(out / "yue2_song.wav")
     truncated = any(song.truncated.values())
-    proto.progress(1.0, "YuE2 · completato" + (" (limite token raggiunto: testo troncato)"
+    proto.progress(1.0, "YuE2 · completato" + (" (fine alla durata pianificata)"
                                                if truncated else ""))
     return {"path": path, "truncated": song.truncated}
 
