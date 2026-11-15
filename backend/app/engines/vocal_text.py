@@ -73,9 +73,7 @@ def _keep_case(src: str, new: str) -> str:
 
 
 def _stress_word(m: re.Match[str]) -> str:
-    word = m.group(0)
-    if any(unicodedata.combining(c) for c in unicodedata.normalize("NFD", word)):
-        return word  # already accented (by the user or the Fonetica Pro pass)
+    word = m.group(0)  # known sdrucciole win over accents from the user or the Fonetica Pro pass
     form = _stressed(word)
     return _keep_case(word, form) if form else word
 

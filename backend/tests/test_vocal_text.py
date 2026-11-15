@@ -49,8 +49,11 @@ class ItalianPhoneticTests(unittest.TestCase):
         self.assertEqual(italian_to_phonetic("musiche magiche"), "mù-sike mà-gike")
 
     def test_non_sdrucciole_and_accented_words_are_left_alone(self):
-        self.assertEqual(italian_to_phonetic("tenere subita città sinònimo"),
-                         "tenere subita città sinònimo")
+        self.assertEqual(italian_to_phonetic("tenere subita città perché"), "tenere subita città perké")
+
+    def test_dictionary_overrides_wrong_llm_stress(self):
+        self.assertEqual(italian_to_phonetic("subì-to à-ni-ma sinònimo"), "sù-bito à-nima si-nò-nimo")
+        self.assertEqual(italian_to_phonetic("ce-mèn-to"), "ce-mèn-to")
         self.assertEqual(italian_to_phonetic("Cemento e sole"), "Cemento e sole")
 
     def test_voice_line_respells_only_when_asked(self):
