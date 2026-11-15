@@ -51,6 +51,34 @@ class PlanTests(unittest.TestCase):
         self.assertIn("Barra uno", p.lyrics)
         self.assertEqual(p.language, "it")
 
+    def test_yue_gets_standard_spelling_stress_and_closing_outro(self):
+        lyr = {"language": "it", "sections": [
+            {"name": "Strofa 1", "type": "verse", "text": "Nell'anima un sogno (yeah)\nChe forza i figli"}]}
+        yue = pipeline.plan("yue", "full", project(lyr), 1)
+        self.assertEqual(yue.lyrics, "[Verse]\nNell ànima un sogno,\nChe forza i figli,\n\n[Outro]")
+        ace = pipeline.plan("ace_step", "full", project(lyr), 1)
+        self.assertIn("Nell ànima un sonyo,\nKe fortsa i filyi,", ace.segments[0].lyrics)
+        self.assertNotIn("[Outro]", ace.segments[0].lyrics)
+
+    def test_yue_duration_follows_sung_lines_only(self):
+        yue = pipeline.plan("yue", "full", project(), 1)
+        self.assertEqual(yue.seconds, 4.0 + 2 * 2.2 + 4.0)
+        self.assertEqual(pipeline.worker_request(yue, SETTINGS, "/tmp")["duration"], 12.4)
+
+    def test_yue_italian_caption_asks_for_dry_clear_vocal(self):
+        cap = pipeline.plan("yue", "full", project(), 1).caption
+        self.assertTrue(cap.endswith(prompts.YUE_DICTION_IT))
+        en = pipeline.plan("yue", "full", project({**LYRICS, "language": "en"}), 1).caption
+        self.assertNotIn("italian rap", en)
+        self.assertNotIn("italian rap", pipeline.plan("ace_step", "full", project(), 1).caption)
+
+    def test_yue_worker_caps_semantic_tokens(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "workers"))
+        import yue_worker
+        self.assertEqual(yue_worker.semantic_budget(60.0), {"max_tokens": 1500})
+        self.assertEqual(yue_worker.semantic_budget(5.0), {"max_tokens": 400})
+        self.assertIsNone(yue_worker.semantic_budget(None))
+
     def test_yue_caption_starts_with_language(self):
         self.assertTrue(pipeline.plan("yue", "full", project(), 1).caption.startswith("Italian, "))
 

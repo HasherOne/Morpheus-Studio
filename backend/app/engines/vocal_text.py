@@ -78,12 +78,17 @@ def _stress_word(m: re.Match[str]) -> str:
     return _keep_case(word, form) if form else word
 
 
+def italian_stress(line: str) -> str:
+    """Stress accents on known sdrucciole only, standard spelling kept (YuE2): anima -> ànima."""
+    return _WORD.sub(_stress_word, line)
+
+
 def italian_to_phonetic(line: str) -> str:
     """Respell Italian for English-trained vocal models: stress on sdrucciole, then digraphs.
 
     sinonimo -> sinònimo, che -> ke, ghiaccio -> giaccio, sogno -> sonyo, figli -> filyi,
     famiglia -> familya, scena -> shena, lascia -> lasha, forza -> fortsa."""
-    out = _WORD.sub(_stress_word, line)
+    out = italian_stress(line)
     for pattern, repl in _DIGRAPHS:
         out = pattern.sub(lambda m, r=repl: _keep_case(m.group(0), r), out)
     return out
@@ -114,11 +119,17 @@ def clean_line(line: str) -> list[str]:
     return [part.strip(_EDGE_PUNCT) for part in split_long(text) if part.strip(_EDGE_PUNCT)]
 
 
-def voice_line(line: str, phonetic: bool = False) -> list[str]:
-    """One editor bar -> engine bars ending with a breath comma (Italian respelling if asked)."""
-    return [f"{italian_to_phonetic(b) if phonetic else b}," for b in clean_line(line)]
+RESPELL = {"": lambda b: b, "stress": italian_stress, "phonetic": italian_to_phonetic}
 
 
-def voice_lines(text: str, phonetic: bool = False) -> list[str]:
+def voice_line(line: str, respell: str = "") -> list[str]:
+    """One editor bar -> engine bars ending with a breath comma.
+
+    ``respell``: "" keeps the text, "stress" accents sdrucciole (YuE2), "phonetic" also
+    rewrites digraphs (ACE-Step)."""
+    return [f"{RESPELL[respell](b)}," for b in clean_line(line)]
+
+
+def voice_lines(text: str, respell: str = "") -> list[str]:
     """Whole section text -> list of engine-ready bars (empty lines dropped)."""
-    return [bar for line in text.splitlines() for bar in voice_line(line, phonetic)]
+    return [bar for line in text.splitlines() for bar in voice_line(line, respell)]

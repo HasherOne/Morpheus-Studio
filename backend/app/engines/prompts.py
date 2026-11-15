@@ -14,6 +14,7 @@ _TAGS = {"intro": "Intro", "verse": "Verse", "chorus": "Chorus", "bridge": "Brid
 _NAME_TYPES = (("ritornello", "chorus"), ("hook", "chorus"), ("chorus", "chorus"),
                ("strofa", "verse"), ("verse", "verse"), ("ponte", "bridge"),
                ("bridge", "bridge"), ("intro", "intro"), ("outro", "outro"))
+YUE_DICTION_IT = "italian rap, clear italian pronunciation, dry lead vocal, no vocal ad-libs"
 DICTION = {"it": "clear articulated Italian vocals, crisp diction, front-center lead rap vocal",
            "en": "clear articulated English vocals, crisp diction, front-center lead rap vocal"}
 
@@ -45,25 +46,43 @@ def section_tag(sec: dict[str, Any]) -> str:
     return _TAGS[kind]
 
 
-def engine_lines(project: dict[str, Any], text: str) -> list[str]:
-    """Section text -> vocal-engine bars, respelled phonetically when the lyrics are Italian."""
-    return voice_lines(text, phonetic=lyrics_language(project) == "it")
+def engine_lines(project: dict[str, Any], text: str, engine: str = "ace_step") -> list[str]:
+    """Section text -> vocal-engine bars; Italian gets digraph respelling on ACE-Step only.
+
+    YuE2's tokenizer reads standard Italian spelling better, so it only gets stress accents."""
+    if lyrics_language(project) != "it":
+        return voice_lines(text)
+    return voice_lines(text, "stress" if engine == "yue" else "phonetic")
 
 
-def lyrics_sections(project: dict[str, Any]) -> list[tuple[str, list[str]]]:
+def lyrics_sections(project: dict[str, Any], engine: str = "ace_step") -> list[tuple[str, list[str]]]:
     """Ordered (tag, engine-ready lines) pairs from the AI Lyricist editor, empty ones dropped."""
     out: list[tuple[str, list[str]]] = []
     for sec in project.get("lyrics", {}).get("sections", []):
-        lines = engine_lines(project, sec.get("text", ""))
+        lines = engine_lines(project, sec.get("text", ""), engine)
         if lines:
             out.append((section_tag(sec), lines))
     return out
 
 
-def tagged_lyrics(project: dict[str, Any]) -> str:
-    """Lyrics as ``[Verse]\\nline,...`` blocks separated by a blank line (ACE-Step / YuE2)."""
-    return "\n\n".join(f"[{tag}]\n" + "\n".join(lines)
-                       for tag, lines in lyrics_sections(project))
+def tagged_lyrics(project: dict[str, Any], engine: str = "ace_step") -> str:
+    """Lyrics as ``[Verse]\\nline,...`` blocks separated by a blank line.
+
+    YuE2 also gets a closing empty ``[Outro]`` so the vocal stops and only the music fades."""
+    blocks = [f"[{tag}]\n" + "\n".join(lines) for tag, lines in lyrics_sections(project, engine)]
+    if engine == "yue" and blocks:
+        blocks.append("[Outro]")
+    return "\n\n".join(blocks)
+
+
+# ----------------------------------------------------------------- YuE2 timing
+YUE_INTRO_S, YUE_SECONDS_PER_LINE, YUE_OUTRO_S = 4.0, 2.2, 4.0
+
+
+def yue_seconds(lyrics: str) -> float:
+    """YuE2 length from the sung lines only: 4 s intro + 2.2 s per bar + 4 s instrumental fade."""
+    lines = sum(1 for line in lyrics.splitlines() if line.strip() and not line.startswith("["))
+    return round(YUE_INTRO_S + lines * YUE_SECONDS_PER_LINE + YUE_OUTRO_S, 2)
 
 
 def lyrics_language(project: dict[str, Any]) -> str:

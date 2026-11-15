@@ -16,6 +16,7 @@ import _protocol as proto  # noqa: E402
 MODEL = os.environ.get("MORPHEUS_YUE_MODEL", "m-a-p/YuE2-3B")
 QUANT = os.environ.get("MORPHEUS_YUE_QUANT", "fp8")
 BUDGET = float(os.environ.get("MORPHEUS_VRAM_PEAK_GB", "14"))
+TOKENS_PER_SECOND = 25  # YuE2 semantic codec: 48 kHz / 1920-sample VAE frames
 _STAGES = {"nar": (0.45, 0.35, "YuE2 · sintesi acustica"), "vae": (0.8, 0.18, "YuE2 · decodifica VAE")}
 
 
@@ -32,6 +33,13 @@ def load():
     return pipe
 
 
+def semantic_budget(duration: float | None) -> dict | None:
+    """Cap the semantic tokens at the planned length so YuE2 does not improvise past the lyrics."""
+    if not duration:
+        return None
+    return {"max_tokens": max(400, int(round(float(duration) * TOKENS_PER_SECOND)))}
+
+
 def run(pipe, req: dict) -> dict:
     out = Path(req["out_dir"])
     out.mkdir(parents=True, exist_ok=True)
@@ -42,7 +50,7 @@ def run(pipe, req: dict) -> dict:
 
     proto.progress(0.1, "YuE2 · composizione melodia e testo")
     song = pipe(style=req["caption"], lyrics=req["lyrics"], seed=int(req["seed"]),
-                on_progress=on_progress)
+                semantic_sampling=semantic_budget(req.get("duration")), on_progress=on_progress)
     path = song.save(out / "yue2_song.wav")
     truncated = any(song.truncated.values())
     proto.progress(1.0, "YuE2 · completato" + (" (limite token raggiunto: testo troncato)"

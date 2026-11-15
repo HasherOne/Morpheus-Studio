@@ -57,7 +57,7 @@ class ItalianPhoneticTests(unittest.TestCase):
         self.assertEqual(italian_to_phonetic("Cemento e sole"), "Cemento e sole")
 
     def test_voice_line_respells_only_when_asked(self):
-        self.assertEqual(voice_line("Nell'anima un sogno (yeah)", phonetic=True), ["Nell ànima un sonyo,"])
+        self.assertEqual(voice_line("Nell'anima un sogno (yeah)", "phonetic"), ["Nell ànima un sonyo,"])
         self.assertEqual(voice_line("Nell'anima un sogno (yeah)"), ["Nell anima un sogno,"])
 
 

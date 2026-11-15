@@ -47,14 +47,16 @@ def plan(engine: str, mode: str, project: dict[str, Any], seed: int) -> Plan:
         raise PipelineError("YuE2 genera brani cantati: per il solo beat usa MusicGen o ACE-Step")
     settings = project["settings"]
     vocals = mode == "full" and engine in VOCAL_ENGINES
-    lyrics = prompts.tagged_lyrics(project) if vocals else ""
+    lyrics = prompts.tagged_lyrics(project, engine) if vocals else ""
     if vocals and not lyrics:
         raise PipelineError("Beat + Voce: scrivi o genera prima il testo nell'AI Lyricist")
     language = prompts.lyrics_language(project)
     caption = prompts.caption(settings, vocals, language)
     if engine == "yue":
         caption = f"{_LANG_NAMES[language]}, {caption}"
-    seconds = prompts.song_seconds(settings)
+        if language == "it":
+            caption = f"{caption}, {prompts.YUE_DICTION_IT}"
+    seconds = prompts.yue_seconds(lyrics) if engine == "yue" else prompts.song_seconds(settings)
     segments: list[prompts.Segment] = []
     if engine == "ace_step":
         segments = (prompts.vocal_segments(project) if vocals
