@@ -26,6 +26,7 @@ SYSTEM = (
     "- Le parole di una o due sillabe restano come sono.\n"
     "Rispondi solo con le righe numerate nel formato 'N. testo', senza commenti."
 )
+_BAD_ACCENT = re.compile(r"(^|\s)[àá](?=\s|$)", re.M)  # the preposition "a" never takes an accent
 _NUMBERED = re.compile(r"^\s*\**\s*(\d+)\s*[.):]\s*(.+?)\s*$")
 
 
@@ -53,7 +54,7 @@ def merge(original: list[str], raw: str) -> tuple[list[str], int]:
     found = {int(m.group(1)): m.group(2) for m in map(_NUMBERED.match, raw.splitlines()) if m}
     out, accepted = [], 0
     for i, line in enumerate(original):
-        cand = found.get(i + 1, "").strip(" ,.;")
+        cand = _BAD_ACCENT.sub(lambda m: m.group(1) + "a", found.get(i + 1, "").strip(" ,.;"))
         if cand and skeleton(cand) == skeleton(line):
             out.append(cand)
             accepted += cand != line

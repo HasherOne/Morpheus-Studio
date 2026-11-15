@@ -68,6 +68,7 @@ class PhoneticAiTests(unittest.TestCase):
         lines, accepted = phonetic_ai.merge(original, raw)
         self.assertEqual(lines, ["si-nò-nimo di strada", "il cemento brucia", "fà-me e là-me"])
         self.assertEqual(accepted, 2)
+        self.assertEqual(phonetic_ai.merge(["a camminare"], "1. à cam-mi-nà-re")[0], ["a cam-mi-nà-re"])
 
     def test_engine_copy_leaves_editor_text_untouched(self):
         project = {"lyrics": {"sections": [{"name": "Strofa 1", "text": "Un'anima (yeah)\nFLOW: x"}]}}
