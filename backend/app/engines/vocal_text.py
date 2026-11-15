@@ -14,18 +14,18 @@ _APOSTROPHE = re.compile(r"['’‘`´]")
 _NOISE = re.compile(r"[\"“”«»()\[\]*_~#]")
 _EDGE_PUNCT = ",.;:!?…-– "
 
-# Common Italian proparoxytones ("sdrucciole"): stress mark + hyphen up to the stressed syllable,
-# so the singer does not stretch the penultimate vowel ("sinonimo" -> "si-nò-nimo").
+# Common Italian proparoxytones ("sdrucciole"): a stress mark on the tonic vowel keeps the singer
+# from stretching the penultimate one ("sinonimo" -> "sinònimo"); words stay whole.
 _SDRUCCIOLE = """
-si-nò-nimo a-nò-nimo à-nima mù-sica sù-bito ùl-timo àt-timo lì-bero frà-gile là-crima
-bàt-tito brì-vido nù-mero pà-gina rè-gola ì-sola fà-vola tà-volo pò-polo sè-colo cà-mera
-lèt-tera è-poca sìm-bolo tì-tolo spì-rito mè-rito dé-bito cré-dito òr-dine lì-mite
-im-mà-gine o-rì-gine fùl-mine màr-gine pól-vere cé-nere gió-vane àn-gelo dià-volo dè-mone
-mi-rà-colo pe-rì-colo spet-tà-colo o-stà-colo ca-pì-tolo màc-china te-lè-fono mi-crò-fono
-sa-tèl-lite cóm-plice vìt-tima màs-simo mì-nimo òt-timo pès-simo pròs-simo mè-dico pùb-blico
-po-lì-tico crì-tico ù-nico mà-gico tòs-sico clàs-sico pà-nico cì-nico lò-gico trà-gico
-lù-cido stù-pido rà-pido tì-mido ù-mido sò-lido tè-nero pò-vero à-gile fà-cile ù-tile
-i-nù-tile dé-bole nò-bile mò-bile
+sinònimo anònimo ànima mùsica sùbito ùltimo àttimo lìbero fràgile làcrima
+bàttito brìvido nùmero pàgina règola ìsola fàvola tàvolo pòpolo sècolo càmera
+lèttera època sìmbolo tìtolo spìrito mèrito débito crédito òrdine lìmite
+immàgine orìgine fùlmine màrgine pólvere cénere gióvane àngelo diàvolo dèmone
+miràcolo perìcolo spettàcolo ostàcolo capìtolo màcchina telèfono micròfono
+satèllite cómplice vìttima màssimo mìnimo òttimo pèssimo pròssimo mèdico pùbblico
+polìtico crìtico ùnico màgico tòssico clàssico pànico cìnico lògico tràgico
+lùcido stùpido ràpido tìmido ùmido sòlido tènero pòvero àgile fàcile ùtile
+inùtile débole nòbile mòbile
 """.split()
 _NO_INFLECTION = {"subito"}
 _NOT_SDRUCCIOLE = {"tenere"}
@@ -81,7 +81,7 @@ def _stress_word(m: re.Match[str]) -> str:
 def italian_to_phonetic(line: str) -> str:
     """Respell Italian for English-trained vocal models: stress on sdrucciole, then digraphs.
 
-    sinonimo -> si-nò-nimo, che -> ke, ghiaccio -> giaccio, sogno -> sonyo, figli -> filyi,
+    sinonimo -> sinònimo, che -> ke, ghiaccio -> giaccio, sogno -> sonyo, figli -> filyi,
     famiglia -> familya, scena -> shena, lascia -> lasha, forza -> fortsa."""
     out = _WORD.sub(_stress_word, line)
     for pattern, repl in _DIGRAPHS:

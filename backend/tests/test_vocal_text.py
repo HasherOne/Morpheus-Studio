@@ -43,21 +43,21 @@ class ItalianPhoneticTests(unittest.TestCase):
 
     def test_sdrucciole_get_stress_and_hyphen(self):
         self.assertEqual(italian_to_phonetic("sinonimo anima musica subito"),
-                         "si-nò-nimo à-nima mù-sica sù-bito")
+                         "sinònimo ànima mùsica sùbito")
         self.assertEqual(italian_to_phonetic("Ultimi attimi, fragili e liberi"),
-                         "Ùl-timi àt-timi, frà-gili e lì-beri")
-        self.assertEqual(italian_to_phonetic("musiche magiche"), "mù-sike mà-gike")
+                         "Ùltimi àttimi, fràgili e lìberi")
+        self.assertEqual(italian_to_phonetic("musiche magiche"), "mùsike màgike")
 
     def test_non_sdrucciole_and_accented_words_are_left_alone(self):
         self.assertEqual(italian_to_phonetic("tenere subita città perché"), "tenere subita città perké")
 
     def test_dictionary_overrides_wrong_llm_stress(self):
-        self.assertEqual(italian_to_phonetic("subì-to à-ni-ma sinònimo"), "sù-bito à-nima si-nò-nimo")
+        self.assertEqual(italian_to_phonetic("subì-to à-ni-ma sinònimo"), "sùbito ànima sinònimo")
         self.assertEqual(italian_to_phonetic("ce-mèn-to"), "ce-mèn-to")
         self.assertEqual(italian_to_phonetic("Cemento e sole"), "Cemento e sole")
 
     def test_voice_line_respells_only_when_asked(self):
-        self.assertEqual(voice_line("Nell'anima un sogno (yeah)", phonetic=True), ["Nell à-nima un sonyo,"])
+        self.assertEqual(voice_line("Nell'anima un sogno (yeah)", phonetic=True), ["Nell ànima un sonyo,"])
         self.assertEqual(voice_line("Nell'anima un sogno (yeah)"), ["Nell anima un sogno,"])
 
 
