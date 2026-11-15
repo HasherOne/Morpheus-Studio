@@ -45,11 +45,16 @@ def section_tag(sec: dict[str, Any]) -> str:
     return _TAGS[kind]
 
 
+def engine_lines(project: dict[str, Any], text: str) -> list[str]:
+    """Section text -> vocal-engine bars, respelled phonetically when the lyrics are Italian."""
+    return voice_lines(text, phonetic=lyrics_language(project) == "it")
+
+
 def lyrics_sections(project: dict[str, Any]) -> list[tuple[str, list[str]]]:
     """Ordered (tag, engine-ready lines) pairs from the AI Lyricist editor, empty ones dropped."""
     out: list[tuple[str, list[str]]] = []
     for sec in project.get("lyrics", {}).get("sections", []):
-        lines = voice_lines(sec.get("text", ""))
+        lines = engine_lines(project, sec.get("text", ""))
         if lines:
             out.append((section_tag(sec), lines))
     return out
@@ -94,7 +99,7 @@ def song_sections(project: dict[str, Any]) -> list[dict[str, Any]]:
     out = []
     for i, sec in enumerate(project["settings"].get("structure", [])):
         src = by_name.get(sec.get("name")) or (lyr[i] if i < len(lyr) else {})
-        lines = voice_lines(src.get("text", ""))
+        lines = engine_lines(project, src.get("text", ""))
         out.append({"name": sec.get("name", ""), "tag": section_tag(sec),
                     "type": sec.get("type", "verse"), "bars": int(sec.get("bars", 0)),
                     "lines": lines})

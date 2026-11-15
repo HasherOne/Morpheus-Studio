@@ -189,6 +189,9 @@ export function LyricsEditor() {
   const ready = useStudio((s) => !!s.lyricist?.available)
   const project = useStudio((s) => s.project)
   const setLyrics = useStudio((s) => s.setLyrics)
+  const lyricOpts = useStudio((s) => s.lyricOpts)
+  const setLyricOpts = useStudio((s) => s.setLyricOpts)
+  const phoneticOn = lyricOpts.language === 'it' && lyricOpts.phonetic
   const [sel, setSel] = useState<number | 'all'>('all')
   const cleanVoice = () => {
     const sections = lyricsFromStructure(structure, project?.lyrics.sections ?? [])
@@ -229,6 +232,19 @@ export function LyricsEditor() {
           >
             <Eraser size={12} /> Pulisci per Voce
           </button>
+          <label
+            className={`chip h-7 cursor-pointer select-none text-[11px] ${phoneticOn ? 'border-cyan-400/60 text-cyan-300' : 'text-zinc-500'} ${lyricOpts.language !== 'it' ? 'cursor-not-allowed opacity-50' : ''}`}
+            title="Dizione Fonetica AI: prima di ACE-Step/YuE2 il modello Ollama selezionato segna gli accenti (si-nò-nimo) sul testo inviato al motore. L'editor resta invariato."
+          >
+            <input
+              type="checkbox"
+              className="accent-cyan-400"
+              checked={phoneticOn}
+              disabled={lyricOpts.language !== 'it' || !!activeJob}
+              onChange={(e) => setLyricOpts({ phonetic: e.target.checked })}
+            />
+            Fonetica Pro
+          </label>
           <button
             className="btn btn-neon h-7 text-[11px] disabled:opacity-50"
             disabled={!!activeJob || !ready}

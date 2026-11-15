@@ -69,6 +69,8 @@ export const api = {
       seed?: number
       lyrics?: { name: string; type: string; text: string; flow?: string }[]
       language?: 'it' | 'en'
+      phonetic_ai?: boolean
+      lyricist_model?: string | null
     },
   ) =>
     req<Job>(`/api/projects/${id}/generate`, { method: 'POST', body: json(body) }),

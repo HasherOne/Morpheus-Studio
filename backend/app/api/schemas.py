@@ -41,6 +41,9 @@ class GenerateRequest(BaseModel):
     # current AI Lyricist editor content, sung by ACE-Step / YuE in "full" mode
     lyrics: list[LyricsSectionIn] | None = None
     language: Literal["it", "en"] | None = None
+    # "Fonetica Pro": let the Ollama model accent the Italian lyrics before the vocal engine
+    phonetic_ai: bool = False
+    lyricist_model: str | None = Field(None, max_length=120)
 
 
 class ChannelState(BaseModel):

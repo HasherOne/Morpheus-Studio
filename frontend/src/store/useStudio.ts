@@ -89,7 +89,7 @@ interface StudioState {
 
   setLyrics: (sections: LyricsSection[]) => void
   lyricist: LyricistStatus | null
-  lyricOpts: { model: string | null; theme: string; language: 'it' | 'en'; temperature: number }
+  lyricOpts: { model: string | null; theme: string; language: 'it' | 'en'; temperature: number; phonetic: boolean }
   writing: { job: string; targets: number[]; current: number | null; live: string } | null
   refreshLyricist: () => Promise<void>
   setLyricOpts: (patch: Partial<StudioState['lyricOpts']>) => void
@@ -273,7 +273,7 @@ export const useStudio = create<StudioState>((set, get) => {
     probeResult: null,
     bottomTab: 'mixer',
     lyricist: null,
-    lyricOpts: { model: null, theme: '', language: 'it', temperature: 0.75 },
+    lyricOpts: { model: null, theme: '', language: 'it', temperature: 0.75, phonetic: true },
     writing: null,
     toasts: [],
 
@@ -383,6 +383,8 @@ export const useStudio = create<StudioState>((set, get) => {
           ...(vocal && {
             lyrics: sections.map(({ name, type, text, flow }) => ({ name, type, text, flow: flow ?? '' })),
             language: lyricOpts.language,
+            phonetic_ai: lyricOpts.language === 'it' && lyricOpts.phonetic,
+            lyricist_model: lyricOpts.model,
           }),
         })
         waitJob(job)
@@ -479,6 +481,7 @@ export const useStudio = create<StudioState>((set, get) => {
     },
     setLyricOpts: (patch) => {
       const lyricOpts = { ...get().lyricOpts, ...patch }
+      if (patch.language && patch.phonetic === undefined) lyricOpts.phonetic = patch.language === 'it'
       set({ lyricOpts })
       localStorage.setItem('morpheus:lyricOpts', JSON.stringify(lyricOpts))
     },

@@ -17,7 +17,7 @@ from ..core.jobs import Job, jobs
 from ..core.memory_manager import memory_manager
 from ..core.telemetry import telemetry
 from ..core.torch_utils import configure_ada_lovelace
-from ..engines import pipeline
+from ..engines import phonetic_ai, pipeline
 from ..music import lyricist, presets
 from ..music.synth import build_arrangement
 from ..services import mixdown, ollama, projects
@@ -292,16 +292,25 @@ def _submit_ai_generation(p: dict, req: GenerateRequest) -> dict:
             await run_in_threadpool(sf.write, projects.audio_path(p["id"], f"{take}_mix.wav"),
                                     mix, config.SAMPLE_RATE, subtype="PCM_24")
 
-        stems = await pipeline.produce(plan, p["settings"], out_dir, update, req.separate_stems, save_mix)
+        engine_plan, phonetic_note = plan, ""
+        if req.phonetic_ai and plan.lyrics and plan.language == "it":
+            engine_project, phonetic_note = await phonetic_ai.accent_project(p, req.lyricist_model, update)
+            engine_plan = pipeline.plan(req.engine, req.mode, engine_project, seed)
+            if phonetic_note:
+                update(0.03, phonetic_note)
+        stems = await pipeline.produce(engine_plan, p["settings"], out_dir, update, req.separate_stems,
+                                       save_mix)
         memory_manager.set_stage("writing 24-bit stems")
         jobs.update(job, 0.93, "scrittura stem 24-bit nella timeline")
         await run_in_threadpool(projects.write_stems, p, stems, req.engine, take)
-        peaks = {n: memory_manager.runtime(n).last_peak_vram_gb for n in needed}
+        peaks = {n: memory_manager.runtime(n).last_peak_vram_gb
+                 for n in needed + (["lyricist"] if phonetic_note.startswith("Fonetica Pro:") else [])}
         p.setdefault("renders", []).append({
             "take": take, "engine": req.engine, "mode": req.mode, "seed": seed,
             "separated": req.separate_stems, "planned_seconds": round(plan.seconds, 2),
             "seconds": round(len(next(iter(stems.values()))) / config.SAMPLE_RATE, 2),
             "vocals_from_lyricist": bool(plan.lyrics), "peak_vram_gb": peaks,
+            "engine_lyrics": engine_plan.lyrics, "phonetic": phonetic_note,
         })
         projects.save(p)
         return {"project": p, "seed": seed, "peak_vram_gb": peaks}

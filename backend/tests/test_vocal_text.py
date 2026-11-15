@@ -3,12 +3,14 @@ from __future__ import annotations
 
 import sys
 import unittest
+from unittest.mock import AsyncMock, MagicMock, patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.engines import prompts  # noqa: E402
-from app.engines.vocal_text import split_long, voice_line, voice_lines  # noqa: E402
+from app.engines import phonetic_ai  # noqa: E402
+from app.engines.vocal_text import italian_to_phonetic, split_long, voice_line, voice_lines  # noqa: E402
 
 
 class VoiceLineTests(unittest.TestCase):
@@ -29,6 +31,80 @@ class VoiceLineTests(unittest.TestCase):
 
     def test_short_bar_is_untouched_except_comma(self):
         self.assertEqual(voice_line("Cemento e sole"), ["Cemento e sole,"])
+
+
+class ItalianPhoneticTests(unittest.TestCase):
+    def test_digraphs(self):
+        cases = {"che chi": "ke ki", "ghepardo ghiaccio": "gepardo giaccio", "sogno": "sonyo",
+                 "gli figli": "lyi filyi", "famiglia": "familya", "scena sci": "shena shi",
+                 "lascia": "lasha", "forza pizza": "fortsa pitsa", "schiena": "skiena"}
+        for src, want in cases.items():
+            self.assertEqual(italian_to_phonetic(src), want, src)
+
+    def test_sdrucciole_get_stress_and_hyphen(self):
+        self.assertEqual(italian_to_phonetic("sinonimo anima musica subito"),
+                         "si-nò-nimo à-nima mù-sica sù-bito")
+        self.assertEqual(italian_to_phonetic("Ultimi attimi, fragili e liberi"),
+                         "Ùl-timi àt-timi, frà-gili e lì-beri")
+        self.assertEqual(italian_to_phonetic("musiche magiche"), "mù-sike mà-gike")
+
+    def test_non_sdrucciole_and_accented_words_are_left_alone(self):
+        self.assertEqual(italian_to_phonetic("tenere subita città sinònimo"),
+                         "tenere subita città sinònimo")
+        self.assertEqual(italian_to_phonetic("Cemento e sole"), "Cemento e sole")
+
+    def test_voice_line_respells_only_when_asked(self):
+        self.assertEqual(voice_line("Nell'anima un sogno (yeah)", phonetic=True), ["Nell à-nima un sonyo,"])
+        self.assertEqual(voice_line("Nell'anima un sogno (yeah)"), ["Nell anima un sogno,"])
+
+
+class PhoneticAiTests(unittest.TestCase):
+    def test_merge_keeps_only_letter_identical_rewrites(self):
+        original = ["sinonimo di strada", "il cemento brucia", "fame e lame"]
+        raw = "1. si-nò-nimo di strada\n2. il cemento che brucia\n3. fà-me e là-me,"
+        lines, accepted = phonetic_ai.merge(original, raw)
+        self.assertEqual(lines, ["si-nò-nimo di strada", "il cemento brucia", "fà-me e là-me"])
+        self.assertEqual(accepted, 2)
+
+    def test_engine_copy_leaves_editor_text_untouched(self):
+        project = {"lyrics": {"sections": [{"name": "Strofa 1", "text": "Un'anima (yeah)\nFLOW: x"}]}}
+        per_section = phonetic_ai.section_lines(project)
+        self.assertEqual(per_section, [["Un anima"]])
+        clone = phonetic_ai.with_lines(project, [["Un à-nima"]])
+        self.assertEqual(clone["lyrics"]["sections"][0]["text"], "Un à-nima")
+        self.assertEqual(project["lyrics"]["sections"][0]["text"], "Un'anima (yeah)\nFLOW: x")
+        self.assertIn("si-nò-nimo", phonetic_ai.messages(["sinonimo"])[0]["content"])
+
+
+class AccentProjectTests(unittest.IsolatedAsyncioTestCase):
+    def manager(self, available: bool):
+        node = MagicMock(model="gemma2:9b")
+        node.status.return_value = (available, None if available else "Ollama spento")
+        node.write.return_value = ("1. sù-bito vìn-co", {})
+        mm = MagicMock(active_node=None)
+        mm.get.return_value = node
+        mm.activate.return_value.__aenter__ = AsyncMock(return_value=node)
+        mm.activate.return_value.__aexit__ = AsyncMock(return_value=False)
+        return mm, node
+
+    async def test_accents_through_the_lyricist_node(self):
+        mm, node = self.manager(True)
+        project = {"lyrics": {"sections": [{"text": "subito vinco (yeah)"}]}}
+        with patch.object(phonetic_ai, "memory_manager", mm):
+            out, note = await phonetic_ai.accent_project(project, "llama3.1:8b", lambda *_: None)
+        self.assertEqual(out["lyrics"]["sections"][0]["text"], "sù-bito vìn-co")
+        self.assertEqual(node.model, "llama3.1:8b")
+        mm.activate.assert_called_once_with("lyricist")
+        self.assertIn("1/1", note)
+
+    async def test_skipped_when_ollama_is_down(self):
+        mm, node = self.manager(False)
+        project = {"lyrics": {"sections": [{"text": "subito"}]}}
+        with patch.object(phonetic_ai, "memory_manager", mm):
+            out, note = await phonetic_ai.accent_project(project, None, lambda *_: None)
+        self.assertIs(out, project)
+        self.assertIn("saltata", note)
+        node.write.assert_not_called()
 
 
 class TaggedLyricsTests(unittest.TestCase):
