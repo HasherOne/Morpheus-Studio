@@ -15,20 +15,20 @@ EXAMPLES = {
 BRIEFS = {
     "it": {"intro": "Intro: poche barre d'atmosfera che presentano il mood.",
            "verse": "Strofa: racconto concreto e punchline, immagini reali, niente frasi fatte.",
-           "chorus": "Ritornello: NON una strofa narrativa ma un vero hook rap/trap: barre cortissime da 4-6 parole, "
-                      "rima baciata, la riga 3 ripete (uguale o quasi) la riga 1, frase chiave facile da cantare.",
+           "chorus": "Ritornello: NON una strofa narrativa ma un vero hook rap/trap: 4 barre melodiche da 7-9 parole "
+                      "(eccezione alla regola delle 5-8 parole), rima baciata AABB, ogni riga diversa, facile da cantare.",
            "bridge": "Bridge: cambio di prospettiva o di emozione.",
            "outro": "Outro: chiusura, riprendi un'immagine del ritornello."},
     "en": {"intro": "Intro: a few atmospheric bars that set the mood.",
            "verse": "Verse: concrete storytelling and punchlines, real imagery, no clichés.",
-           "chorus": "Chorus: NOT a narrative verse but a real rap/trap hook: very short 4-6 word bars, "
-                      "AABB couplets, line 3 repeats (same or almost) line 1, a key phrase easy to sing.",
+           "chorus": "Chorus: NOT a narrative verse but a real rap/trap hook: 4 melodic bars of 7-9 words "
+                      "(exception to the 5-8 word rule), AABB couplets, every line different, easy to sing.",
            "bridge": "Bridge: shift of perspective or emotion.",
            "outro": "Outro: closure, echo an image from the chorus."},
     "fr": {"intro": "Intro : quelques mesures d'ambiance qui posent le mood.",
            "verse": "Couplet : récit concret et punchlines, images réelles, pas de clichés.",
-           "chorus": "Refrain : PAS un couplet narratif mais un vrai hook rap/trap : mesures très courtes de 4-6 mots, "
-                      "rimes plates, la ligne 3 répète (identique ou presque) la ligne 1, phrase clé facile à chanter.",
+           "chorus": "Refrain : PAS un couplet narratif mais un vrai hook rap/trap : 4 mesures mélodiques de 7-9 mots "
+                      "(exception à la règle des 5-8 mots), rimes plates AABB, chaque ligne différente, facile à chanter.",
            "bridge": "Pont : changement de point de vue ou d'émotion.",
            "outro": "Outro : conclusion, reprends une image du refrain."},
 }

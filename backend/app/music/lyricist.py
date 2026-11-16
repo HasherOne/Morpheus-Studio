@@ -10,7 +10,7 @@ from . import lyric_prompts as lp
 from .presets import SUBSTYLES
 
 HOOK_BARS = 4
-BAR_WORDS, HOOK_WORDS = "5-8", "4-6"
+BAR_WORDS, HOOK_WORDS = "5-8", "7-9"
 
 @dataclass
 class SectionTask:
