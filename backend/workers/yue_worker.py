@@ -18,8 +18,8 @@ QUANT = os.environ.get("MORPHEUS_YUE_QUANT", "fp8")
 BUDGET = float(os.environ.get("MORPHEUS_VRAM_PEAK_GB", "14"))
 TOKENS_PER_SECOND = 25  # YuE2 semantic codec: 48 kHz / 1920-sample VAE frames
 MAX_TOKENS = 20000  # YuE2 context is 24576 tokens, lyrics/style prefix included
-TAIL_S = 15.0  # extra room after the planned length so the last beat can ring out
-FADE_S = 3.0
+TAIL_S = 6.0  # extra room after the planned length so the last beat can ring out (more = spoken filler)
+FADE_S = 4.0
 # Semantic (audio-token) sampling, overriding YuE2's 1.0 / 0.95 / 1.2 defaults: a softer repetition
 # penalty and a tighter nucleus stop the "scratch" stutter on syllables without dropping words.
 SAMPLING = {"temperature": 0.95, "top_p": 0.92, "repetition_penalty": 1.12}
@@ -41,7 +41,7 @@ def load():
 
 def semantic_budget(duration: float | None) -> dict:
     """``semantic_sampling`` overrides for ``pipe(...)`` (merged onto YuE2's defaults): balanced
-    sampling, plus a cap at the planned length + 15 s of tail so YuE2 neither improvises
+    sampling, plus a cap at the planned length + 6 s of tail so YuE2 neither improvises
     past the lyrics nor stops in the middle of the last beat."""
     if not duration:
         return dict(SAMPLING)

@@ -102,9 +102,13 @@ def tagged_lyrics(project: dict[str, Any], engine: str = "ace_step") -> str:
     """Lyrics as ``[Verse]\\nline.`` blocks separated by a blank line.
 
     YuE2 also gets a closing empty ``[Outro]`` (followed by two blank lines) so the vocal stops
-    and only the music fades."""
-    blocks = ["\n".join([f"[{tag}]", *lines]) for tag, lines in lyrics_sections(project, engine)]
+    and only the music fades; with no Outro lyrics an ``[Instrumental]`` block comes first, so the
+    voice stays silent over the closing beat."""
+    sections = lyrics_sections(project, engine)
+    blocks = ["\n".join([f"[{tag}]", *lines]) for tag, lines in sections]
     if engine == "yue" and blocks:
+        if all(tag != "Outro" for tag, _ in sections):
+            blocks.append("[Instrumental]")
         blocks.append("[Outro]\n\n")
     return "\n\n".join(blocks)
 
