@@ -94,12 +94,13 @@ def italian_to_phonetic(line: str) -> str:
     return out
 
 
-def clean_line(line: str) -> list[str]:
-    """One editor bar -> the same whole bar (never split) without ad-libs, FLOW notes, apostrophes
-    or end punctuation; ``[]`` when nothing singable is left."""
+def clean_line(line: str, keep_apostrophes: bool = False) -> list[str]:
+    """One editor bar -> the same whole bar (never split) without ad-libs, FLOW notes, end
+    punctuation and (Italian only) apostrophes; ``[]`` when nothing singable is left."""
     if _FLOW_LINE.match(line):
         return []
-    text = _NOISE.sub(" ", _APOSTROPHE.sub(" ", _ADLIB.sub(" ", line)))
+    text = _ADLIB.sub(" ", line)
+    text = _NOISE.sub(" ", text if keep_apostrophes else _APOSTROPHE.sub(" ", text))
     text = " ".join(_MULTI_PUNCT.sub(".", text).split()).strip(_EDGE_PUNCT)
     return [text] if text else []
 
@@ -107,14 +108,14 @@ def clean_line(line: str) -> list[str]:
 RESPELL = {"": lambda b: b, "stress": italian_stress, "phonetic": italian_to_phonetic}
 
 
-def voice_line(line: str, respell: str = "") -> list[str]:
+def voice_line(line: str, respell: str = "", keep_apostrophes: bool = False) -> list[str]:
     """One editor bar -> engine bars closed by a full stop (clean, scanned rhyme ending).
 
     ``respell``: "" keeps the text, "stress" accents sdrucciole (YuE2), "phonetic" also
-    rewrites digraphs (ACE-Step)."""
-    return [f"{RESPELL[respell](b)}." for b in clean_line(line)]
+    rewrites digraphs (ACE-Step); ``keep_apostrophes`` for English/French (j'écris, don't)."""
+    return [f"{RESPELL[respell](b)}." for b in clean_line(line, keep_apostrophes)]
 
 
-def voice_lines(text: str, respell: str = "") -> list[str]:
+def voice_lines(text: str, respell: str = "", keep_apostrophes: bool = False) -> list[str]:
     """Whole section text -> list of engine-ready bars (empty lines dropped)."""
-    return [bar for line in text.splitlines() for bar in voice_line(line, respell)]
+    return [bar for line in text.splitlines() for bar in voice_line(line, respell, keep_apostrophes)]

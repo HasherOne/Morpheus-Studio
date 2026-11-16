@@ -6,8 +6,8 @@ LANGUAGES = ("it", "en", "fr")
 EXAMPLES = {
     "it": "Cammino tra giganti di vetro.\nNon faccio neanche un passo indietro.\n"
           "Qui tutto quanto sembra fermo.\nMa resto chiuso in questo schermo.",
-    "fr": "Je marche seul dans la nuit froide.\nLe cœur serré sur le bitume.\n"
-          "Les tours s'allument dans le brouillard.\nJ'écris ma vie à la plume.",
+    "fr": "Je marche seul dans la sombre nuit.\nLe cœur serré au milieu du bruit.\n"
+          "Les tours s'allument sur le bitume.\nJ'écris ma vie à la plume.",
     "en": "Walking through these towers of glass.\nNever looking back at the past.\n"
           "City lights are cold in the night.\nReady for the ultimate fight.",
 }
@@ -141,7 +141,7 @@ DEMO = {
            "FLOW: come in on the off-beat, lean on the last word of each bar, breathe before the snare."),
     "fr": ("Thème du morceau : la nuit en ville et l'envie de s'en sortir.\n\nCouplet : récit concret et "
            "punchlines.\nÉcris la section \"Exemple\" : exactement 4 mesures.",
-           "RIMES: froide/bitume, brouillard/plume",
+           "RIMES: nuit/bruit, bitume/plume",
            "FLOW: entre sur le contretemps, appuie le dernier mot de chaque mesure, respire avant la caisse claire."),
 }
 

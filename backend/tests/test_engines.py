@@ -73,7 +73,7 @@ class PlanTests(unittest.TestCase):
         yue = pipeline.plan("yue", "full", project(lyr), 1)
         self.assertTrue(yue.caption.startswith("French, "))
         self.assertEqual(yue.lyrics, "[Verse]\nJe marche seul dans la nuit chiche.\nLe cœur serré sur le bitume...\n\n"
-                                     "[Chorus]\nLes tours s allument.\n\n[Outro]")
+                                     "[Chorus]\nLes tours s'allument.\n\n[Outro]")
 
     def test_pause_before_chorus_on_both_engines(self):
         lyr = {"language": "it", "sections": [

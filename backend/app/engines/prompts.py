@@ -50,11 +50,11 @@ def section_tag(sec: dict[str, Any]) -> str:
 
 def engine_lines(project: dict[str, Any], text: str, engine: str = "ace_step") -> list[str]:
     """Section text -> vocal-engine bars; Italian gets digraph respelling on ACE-Step only,
-    English and French only the shared clean-up (no Italian respelling).
+    English and French only the shared clean-up, apostrophes kept (no Italian respelling).
 
     YuE2's tokenizer reads standard Italian spelling better, so it only gets stress accents."""
     if lyrics_language(project) != "it":
-        return voice_lines(text)
+        return voice_lines(text, keep_apostrophes=True)
     return voice_lines(text, "stress" if engine == "yue" else "phonetic")
 
 

@@ -30,11 +30,16 @@ class SystemPromptTests(unittest.TestCase):
                    "en": ("5 to 8 words", "8-11 syllables", "AABB couplets are mandatory", "ONLY in English",
                           "never mix languages", "Ready for the ultimate fight."),
                    "fr": ("5 à 8 mots", "8-11 syllabes", "AABB obligatoires", "UNIQUEMENT en français",
-                          "ne mélange jamais les langues", "J'écris ma vie à la plume.")}
+                          "ne mélange jamais les langues", "Le cœur serré au milieu du bruit.")}
         for lang, words in needles.items():
             text = lyricist.system_prompt(ctx(lang))
             for needle in words:
                 self.assertIn(needle, text, (lang, needle))
+
+    def test_french_example_is_aabb(self):
+        from app.music import lyric_prompts
+        self.assertIn("la sombre nuit.\nLe cœur serré au milieu du bruit.", lyric_prompts.EXAMPLES["fr"])
+        self.assertEqual(lyric_prompts.DEMO["fr"][1], "RIMES: nuit/bruit, bitume/plume")
 
     def test_italian_theme_still_asks_for_selected_language(self):
         task = lyricist.SectionTask(index=0, name="Couplet", type="verse", bars=4)

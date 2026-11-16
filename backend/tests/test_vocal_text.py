@@ -19,6 +19,11 @@ class VoiceLineTests(unittest.TestCase):
                          ["Nell ombra di un altra notte."])
         self.assertEqual(voice_line("Skrt *skrt* fino all’alba."), ["Skrt fino all alba."])
 
+    def test_english_and_french_keep_apostrophes(self):
+        self.assertEqual(voice_line("J'écris dans l'ombre (yeah)", keep_apostrophes=True), ["J'écris dans l'ombre."])
+        lyr = {"language": "en", "sections": [{"name": "Verse", "type": "verse", "text": "I'm here, don't stop"}]}
+        self.assertIn("I'm here, don't stop.", prompts.engine_lines({"lyrics": lyr}, lyr["sections"][0]["text"]))
+
     def test_flow_and_adlib_only_lines_are_dropped(self):
         self.assertEqual(voice_lines("FLOW: in levare\n(uh)\n\nBarra vera"), ["Barra vera."])
 
