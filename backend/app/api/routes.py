@@ -177,6 +177,7 @@ async def generate_lyrics(pid: str, req: LyricsRequest) -> dict:
         async with memory_manager.activate("lyricist") as n:
             for k, idx in enumerate(targets):
                 sec, bars = structure[idx], structure[idx]["bars"]
+                bars = lyricist.section_bars(sec["type"], bars)
                 task = lyricist.SectionTask(idx, sec["name"], sec["type"], bars, ctx.sections[idx].get("text", ""))
                 label = f"scrivo {sec['name']} ({bars} barre)"
                 memory_manager.set_stage(label)
@@ -191,20 +192,24 @@ async def generate_lyrics(pid: str, req: LyricsRequest) -> dict:
                                      "text": lyricist.live_preview(text)})
 
                 msgs = lyricist.messages(ctx, task)
+                code = ctx.language
                 lines: list[str] = []
                 flow = ""
-                for _ in range(2):
+                for attempt in range(2):
                     raw, final = await run_in_threadpool(
                         n.write, msgs, on_token,
                         temperature=req.temperature, top_p=0.92, repeat_penalty=1.12, num_predict=48 * bars + 160,
                     )
                     stats["tokens"] += final.get("eval_count", 0)
                     stats["seconds"] += final.get("eval_duration", 0) / 1e9
-                    lines, flow = lyricist.parse(raw, bars)
-                    if len(lines) >= max(1, bars // 2):
+                    got, got_flow = lyricist.parse(raw, bars)
+                    if not attempt or lyricist.score(got, bars, code) > lyricist.score(lines, bars, code):
+                        lines, flow = got, got_flow
+                    # off-format, refused or couplets that do not rhyme: show the answer and ask again, once
+                    fix = lyricist.retry_prompt(ctx, task, got)
+                    if fix is None:
                         break
-                    # off-format or refused: show the model its answer and ask again, once
-                    msgs = msgs + [{"role": "assistant", "content": raw}, {"role": "user", "content": lyricist.retry_prompt(ctx, task)}]
+                    msgs = msgs + [{"role": "assistant", "content": raw}, {"role": "user", "content": fix}]
                 if not lines:
                     raise RuntimeError(f"Il modello non ha prodotto barre valide per {sec['name']}: riprova o cambia modello")
                 ctx.sections[idx]["text"] = "\n".join(lines)

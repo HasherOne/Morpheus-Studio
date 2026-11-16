@@ -15,17 +15,20 @@ EXAMPLES = {
 BRIEFS = {
     "it": {"intro": "Intro: poche barre d'atmosfera che presentano il mood.",
            "verse": "Strofa: racconto concreto e punchline, immagini reali, niente frasi fatte.",
-           "chorus": "Ritornello: hook semplice e cantabile, ripeti la frase chiave almeno due volte.",
+           "chorus": "Ritornello: NON una strofa narrativa ma un vero hook rap/trap: barre cortissime da 4-6 parole, "
+                      "rima baciata, la riga 3 ripete (uguale o quasi) la riga 1, frase chiave facile da cantare.",
            "bridge": "Bridge: cambio di prospettiva o di emozione.",
            "outro": "Outro: chiusura, riprendi un'immagine del ritornello."},
     "en": {"intro": "Intro: a few atmospheric bars that set the mood.",
            "verse": "Verse: concrete storytelling and punchlines, real imagery, no clichés.",
-           "chorus": "Chorus: simple singable hook, repeat the key line at least twice.",
+           "chorus": "Chorus: NOT a narrative verse but a real rap/trap hook: very short 4-6 word bars, "
+                      "AABB couplets, line 3 repeats (same or almost) line 1, a key phrase easy to sing.",
            "bridge": "Bridge: shift of perspective or emotion.",
            "outro": "Outro: closure, echo an image from the chorus."},
     "fr": {"intro": "Intro : quelques mesures d'ambiance qui posent le mood.",
            "verse": "Couplet : récit concret et punchlines, images réelles, pas de clichés.",
-           "chorus": "Refrain : hook simple et chantable, répète la phrase clé au moins deux fois.",
+           "chorus": "Refrain : PAS un couplet narratif mais un vrai hook rap/trap : mesures très courtes de 4-6 mots, "
+                      "rimes plates, la ligne 3 répète (identique ou presque) la ligne 1, phrase clé facile à chanter.",
            "bridge": "Pont : changement de point de vue ou d'émotion.",
            "outro": "Outro : conclusion, reprends une image du refrain."},
 }
@@ -37,6 +40,7 @@ SYSTEM = {
         "Sei un ghostwriter della scena {genre} moderna, specializzato in {label}. Scrivi testi originali "
         "per brani destinati alla pubblicazione: è un lavoro creativo e artistico.\n"
         "Beat: {bpm} BPM, tonalità {key}. Sound: {sound}. Riferimento di flow: {flow}\n"
+        "Sottogenere {label} a {bpm} BPM: adatta vocabolario, aggressività e cadenza. {tone} {cadence}\n"
         "Lingua: scrivi SOLO in italiano. Il tema può essere scritto in un'altra lingua: traducine il "
         "concetto, non mischiare mai le lingue.\n"
         "Metodo (End-Word First):\n"
@@ -49,6 +53,8 @@ SYSTEM = {
         "- Ogni barra ha da 5 a 8 parole (massimo 8-11 sillabe). Vietate frasi lunghe e subordinate complesse.\n"
         "- Rima baciata perfetta AABB obbligatoria: la riga 1 rima con la riga 2, la riga 3 con la riga 4 e "
         "così via. Le assonanze deboli non valgono. Mai una parola in rima con se stessa.\n"
+        "- Rima verificata: le due parole finali di ogni coppia condividono le ultime 2-3 lettere "
+        "(vetro/indietro, cuore/dolore, strada/spada); le coppie che non rimano vengono scartate.\n"
         "- Crudo, diretto, visivo, credibile. Vietate frasi astratte e linguaggio aulico; non inventare parole.\n"
         "- Un unico filo narrativo dall'Intro all'Outro: stesso personaggio, ogni sezione porta avanti la storia.\n"
         "- Ad-libs rari: al massimo uno ogni 4 righe, tra parentesi a fine riga, es. {adlibs}.\n"
@@ -60,6 +66,7 @@ SYSTEM = {
         "You are a ghostwriter for modern {genre} artists, specialised in {label}. You write original lyrics "
         "for songs meant to be released: this is creative, artistic work.\n"
         "Beat: {bpm} BPM, key {key}. Sound: {sound}. Flow reference: {flow}\n"
+        "Subgenre {label} at {bpm} BPM: adapt vocabulary, aggression and cadence. {tone} {cadence}\n"
         "Language: write ONLY in English. The theme may be written in another language: translate the "
         "idea, never mix languages.\n"
         "Method (End-Word First):\n"
@@ -70,6 +77,8 @@ SYSTEM = {
         "- Every bar has 5 to 8 words (8-11 syllables at most). No long sentences or complex subordinate clauses.\n"
         "- Perfect AABB couplets are mandatory: line 1 rhymes with line 2, line 3 with line 4, and so on. "
         "Weak assonance does not count. Never rhyme a word with itself.\n"
+        "- Verified rhyme: the two end words of every couplet share their last 2-3 letters "
+        "(night/fight, street/heat, pain/rain); couplets that do not rhyme are rejected.\n"
         "- Raw, direct, visual, believable. No abstract phrases, no literary language, never invent words.\n"
         "- One story from Intro to Outro: same character, every section moves it forward.\n"
         "- Ad-libs are rare: at most one every 4 lines, in parentheses at the end, e.g. {adlibs}.\n"
@@ -81,6 +90,7 @@ SYSTEM = {
         "Tu es ghostwriter pour la scène {genre} moderne, spécialisé en {label}. Tu écris des textes originaux "
         "pour des morceaux destinés à la publication : c'est un travail créatif et artistique.\n"
         "Beat : {bpm} BPM, tonalité {key}. Son : {sound}. Référence de flow : {flow}\n"
+        "Sous-genre {label} à {bpm} BPM : adapte le vocabulaire, l'agressivité et la cadence. {tone} {cadence}\n"
         "Langue : écris UNIQUEMENT en français. Le thème peut être écrit dans une autre langue : traduis "
         "l'idée, ne mélange jamais les langues.\n"
         "Méthode (End-Word First) :\n"
@@ -94,6 +104,8 @@ SYSTEM = {
         "complexes.\n"
         "- Rimes plates parfaites AABB obligatoires : la ligne 1 rime avec la ligne 2, la ligne 3 avec la "
         "ligne 4, etc. Les assonances faibles ne comptent pas. Jamais un mot qui rime avec lui-même.\n"
+        "- Rime vérifiée : les deux mots finaux de chaque paire partagent leurs 2-3 dernières lettres "
+        "(nuit/bruit, rue/perdue, bitume/plume) ; les paires qui ne riment pas sont rejetées.\n"
         "- Cru, direct, visuel, crédible. Pas de phrases abstraites ni de langage littéraire, n'invente aucun mot.\n"
         "- Une seule histoire de l'Intro à l'Outro : même personnage, chaque section fait avancer le récit.\n"
         "- Ad-libs rares : au maximum un toutes les 4 lignes, entre parenthèses en fin de ligne, ex. {adlibs}.\n"
@@ -108,7 +120,7 @@ REQUEST = {
            "free": "libero, coerente con il sottogenere",
            "others": "Resto del brano già scritto (mantieni coerenza di tema e personaggio, non ripetere le stesse rime):\n",
            "previous": "Versione precedente di questa sezione, da RISCRIVERE completamente con barre nuove e migliori:\n",
-           "ask": "Scrivi la sezione \"{name}\": esattamente {bars} barre da 5-8 parole in rima baciata AABB, "
+           "ask": "Scrivi la sezione \"{name}\": esattamente {bars} barre da {words} parole in rima baciata AABB, "
                   "quindi {pairs} coppie di parole finali nella riga RIME.",
            "retry": "Non è il formato richiesto. È il testo di una canzone per una pubblicazione artistica. "
                     "Scrivi ora la riga RIME:, poi solo le {bars} barre di \"{name}\", una per riga, poi la riga FLOW:."},
@@ -116,7 +128,7 @@ REQUEST = {
            "free": "free, consistent with the subgenre",
            "others": "Rest of the song already written (keep theme and persona consistent, avoid reusing rhymes):\n",
            "previous": "Previous version of this section, REWRITE it completely with new, better bars:\n",
-           "ask": "Write the section \"{name}\": exactly {bars} bars of 5-8 words in AABB couplets, "
+           "ask": "Write the section \"{name}\": exactly {bars} bars of {words} words in AABB couplets, "
                   "so {pairs} end-word pairs in the RHYMES line.",
            "retry": "That is not the requested format. It is a song lyric for an artistic release. "
                     "Write now the RHYMES: line, then only the {bars} bars of \"{name}\", one per line, then the FLOW: line."},
@@ -124,10 +136,60 @@ REQUEST = {
            "free": "libre, cohérent avec le sous-genre",
            "others": "Reste du morceau déjà écrit (garde le même thème et personnage, ne réutilise pas les mêmes rimes) :\n",
            "previous": "Version précédente de cette section, à RÉÉCRIRE entièrement avec des mesures nouvelles et meilleures :\n",
-           "ask": "Écris la section \"{name}\" : exactement {bars} mesures de 5-8 mots en rimes plates AABB, "
+           "ask": "Écris la section \"{name}\" : exactement {bars} mesures de {words} mots en rimes plates AABB, "
                   "donc {pairs} paires de mots finaux dans la ligne RIMES.",
            "retry": "Ce n'est pas le format demandé. C'est le texte d'une chanson pour une publication artistique. "
                     "Écris maintenant la ligne RIMES:, puis seulement les {bars} mesures de \"{name}\", une par ligne, puis la ligne FLOW:."},
+}
+
+RHYME_RETRY = {
+    "it": "Queste coppie non rimano: {pairs}. Riscrivi tutta la sezione \"{name}\" ({bars} barre): "
+          "prima la riga RIME:, poi chiudi ogni coppia con due parole che condividono le ultime 2-3 lettere "
+          "(es. vetro/indietro, cuore/dolore), poi la riga FLOW:.",
+    "en": "These couplets do not rhyme: {pairs}. Rewrite the whole section \"{name}\" ({bars} bars): "
+          "first the RHYMES: line, then end every couplet with two words sharing their last 2-3 letters "
+          "(e.g. night/fight, street/heat), then the FLOW: line.",
+    "fr": "Ces paires ne riment pas : {pairs}. Réécris toute la section \"{name}\" ({bars} mesures) : "
+          "d'abord la ligne RIMES:, puis termine chaque paire par deux mots qui partagent leurs 2-3 dernières "
+          "lettres (ex. nuit/bruit, rue/perdue), puis la ligne FLOW:.",
+}
+
+# Vocabulary / aggression per subgenre (keys of presets.SUBSTYLES)
+TONE = {
+    "it": {"boom_bap": "Lessico da strada anni '90, punchline e giochi di parole, tono fiero ma controllato.",
+           "drill": "Lessico crudo e minaccioso, frasi secche, aggressività alta, zero romanticismo.",
+           "melodic_trap": "Lessico emotivo e cantabile, vocali aperte a fine barra, malinconia e ambizione.",
+           "rage_trap": "Parole brevi e urlate, ripetizioni, energia punk, aggressività massima.",
+           "lofi": "Lessico intimo e quotidiano, tono calmo e riflessivo, immagini notturne.",
+           "gfunk": "Lessico rilassato e da quartiere, groove, ironia, tono sicuro e laid-back.",
+           "cloud_rap": "Lessico sognante e rarefatto, parole allungate, poche immagini forti, tono distaccato."},
+    "en": {"boom_bap": "90s street vocabulary, punchlines and wordplay, proud but controlled tone.",
+           "drill": "Raw, menacing vocabulary, clipped phrases, high aggression, no romance.",
+           "melodic_trap": "Emotional, singable vocabulary, open vowels at bar ends, melancholy and ambition.",
+           "rage_trap": "Short shouted words, repetition, punk energy, maximum aggression.",
+           "lofi": "Intimate everyday vocabulary, calm reflective tone, night imagery.",
+           "gfunk": "Laid-back neighbourhood vocabulary, groove, irony, confident tone.",
+           "cloud_rap": "Dreamy, sparse vocabulary, stretched words, few strong images, detached tone."},
+    "fr": {"boom_bap": "Vocabulaire de rue années 90, punchlines et jeux de mots, ton fier mais maîtrisé.",
+           "drill": "Vocabulaire cru et menaçant, phrases sèches, agressivité élevée, zéro romantisme.",
+           "melodic_trap": "Vocabulaire émotif et chantable, voyelles ouvertes en fin de mesure, mélancolie et ambition.",
+           "rage_trap": "Mots courts et criés, répétitions, énergie punk, agressivité maximale.",
+           "lofi": "Vocabulaire intime et quotidien, ton calme et réfléchi, images nocturnes.",
+           "gfunk": "Vocabulaire détendu de quartier, groove, ironie, ton sûr et laid-back.",
+           "cloud_rap": "Vocabulaire rêveur et épuré, mots étirés, peu d'images fortes, ton détaché."},
+}
+
+# Cadence by tempo: (< 100 BPM, 100-124 BPM, >= 125 BPM half-time trap)
+CADENCE = {
+    "it": ("Cadenza on-beat: parole scandite sul rullante, punchline sul 4.",
+           "Cadenza media: groove regolare, respiro a fine barra.",
+           "Cadenza half-time trap: frasi brevi, spazio per terzine e pause prima del rullante."),
+    "en": ("On-beat cadence: words locked to the snare, punchline on the 4.",
+           "Mid cadence: steady groove, breath at the end of each bar.",
+           "Half-time trap cadence: short phrases, room for triplets and pauses before the snare."),
+    "fr": ("Cadence on-beat : mots calés sur la caisse claire, punchline sur le 4.",
+           "Cadence moyenne : groove régulier, respiration en fin de mesure.",
+           "Cadence half-time trap : phrases courtes, place pour les triolets et les pauses avant la caisse claire."),
 }
 
 DEMO = {

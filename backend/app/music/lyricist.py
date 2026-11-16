@@ -2,11 +2,15 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Any
 
 from . import lyric_prompts as lp
 from .presets import SUBSTYLES
+
+HOOK_BARS = 4
+BAR_WORDS, HOOK_WORDS = "5-8", "4-6"
 
 @dataclass
 class SectionTask:
@@ -39,9 +43,22 @@ def system_prompt(ctx: SongContext) -> str:
     The model plans perfect-rhyme end words on a hidden ``RIME:``/``RHYMES:``/``RIMES:`` line, then
     writes 5-8 word bars in AABB couplets, one story from Intro to Outro, only in that language."""
     st, code = ctx.style, lp.lang(ctx.language)
+    tone = lp.TONE[code].get(ctx.substyle, lp.TONE[code]["melodic_trap"])
     return lp.SYSTEM[code].format(
         genre=ctx.genre, label=st["label"], bpm=ctx.bpm, key=ctx.key, sound=ctx.prompt, flow=st["flow"],
+        tone=tone, cadence=cadence(ctx.bpm, code),
         adlibs=", ".join(f"({a})" for a in st["adlibs"][:3]), example=lp.EXAMPLES[code])
+
+
+def cadence(bpm: float, code: str) -> str:
+    """Delivery hint from the tempo: on-beat (< 100), mid (100-124), half-time trap (>= 125)."""
+    bpm = float(bpm or 140)
+    return lp.CADENCE[code][0 if bpm < 100 else 1 if bpm < 125 else 2]
+
+
+def section_bars(kind: str, bars: int) -> int:
+    """A Chorus is a 4-bar hook, not a narrative verse; other sections keep their bar count."""
+    return min(bars, HOOK_BARS) if kind == "chorus" else bars
 
 
 def pairs(bars: int) -> int:
@@ -63,7 +80,8 @@ def user_prompt(ctx: SongContext, task: SectionTask) -> str:
         parts.append(req["others"] + "\n\n".join(others)[-1800:])
     if task.previous_text.strip():
         parts.append(req["previous"] + task.previous_text.strip())
-    ask = req["ask"].format(name=task.name, bars=task.bars, pairs=pairs(task.bars))
+    words = HOOK_WORDS if task.type == "chorus" else BAR_WORDS
+    ask = req["ask"].format(name=task.name, bars=task.bars, pairs=pairs(task.bars), words=words)
     parts.append(f"{lp.BRIEFS[code].get(task.type, '')}\n{ask}")
     return "\n\n".join(parts)
 
@@ -123,6 +141,56 @@ def live_preview(raw: str) -> str:
                      if not (_FLOW.match(l.strip()) or _RHYME_PLAN.match(l.strip()) or _NOTE.match(l)))
 
 
-def retry_prompt(ctx: SongContext, task: SectionTask) -> str:
-    """Second attempt after a refusal or wrong format, in the selected language."""
-    return lp.REQUEST[lp.lang(ctx.language)]["retry"].format(bars=task.bars, name=task.name)
+_TAIL_NOISE = re.compile(r"\([^)]*\)|\*[^*]*\*|\[[^\]]*\]")
+# English spellings of the same sound, so street/heat and night/bite count as rhymes
+_EN_SOUNDS = (("ea", "ee"), ("ite", "ight"), ("yte", "ight"))
+_ACCENTED = "àèéìíòóùú"
+
+
+def end_word(line: str) -> str:
+    """Last word of a bar, lower case, ad-libs and punctuation removed (accents kept)."""
+    words = re.findall(r"[^\W\d_]+", _TAIL_NOISE.sub(" ", line).lower())
+    return words[-1] if words else ""
+
+
+def rhymes(a: str, b: str, code: str = "it") -> bool:
+    """Spelling check of a perfect rhyme: the end words share their last 3 letters (2 when one has
+    fewer than 4), or the same final stressed vowel (città/realtà). Identical words never rhyme."""
+    a, b = end_word(a), end_word(b)
+    if not a or not b or a == b:
+        return False
+    if a[-1] in _ACCENTED or b[-1] in _ACCENTED:
+        return a[-1] in _ACCENTED and b[-1] in _ACCENTED and _plain(a[-1]) == _plain(b[-1])
+    a, b = _plain(a), _plain(b)
+    if code == "en":
+        for src, dst in _EN_SOUNDS:
+            a, b = a.replace(src, dst), b.replace(src, dst)
+    n = 3 if min(len(a), len(b)) >= 4 else 2
+    return a[-n:] == b[-n:]
+
+
+def _plain(word: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFD", word) if not unicodedata.combining(c))
+
+
+def unrhymed(lines: list[str], code: str = "it") -> list[tuple[int, int]]:
+    """AABB couplets (0-based line indices) whose end words do not rhyme; an odd last bar is free."""
+    return [(i, i + 1) for i in range(0, len(lines) - 1, 2) if not rhymes(lines[i], lines[i + 1], code)]
+
+
+def score(lines: list[str], bars: int, code: str = "it") -> tuple[bool, int]:
+    """Rank two attempts: complete enough first, then fewer broken couplets."""
+    return len(lines) >= max(1, bars // 2), -len(unrhymed(lines, code))
+
+
+def retry_prompt(ctx: SongContext, task: SectionTask, lines: list[str] | None = None) -> str | None:
+    """Second (and last) attempt, in the selected language: after a refusal or wrong format, or
+    naming the couplets that do not rhyme. ``None`` when the bars are fine."""
+    code = lp.lang(ctx.language)
+    if lines is None or len(lines) < max(1, task.bars // 2):
+        return lp.REQUEST[code]["retry"].format(bars=task.bars, name=task.name)
+    bad = unrhymed(lines, code)
+    if not bad:
+        return None
+    named = ", ".join(f"{end_word(lines[i])}/{end_word(lines[j])}" for i, j in bad)
+    return lp.RHYME_RETRY[code].format(pairs=named, name=task.name, bars=task.bars)

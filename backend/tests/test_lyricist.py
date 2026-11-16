@@ -86,9 +86,69 @@ class SystemPromptTests(unittest.TestCase):
         self.assertEqual(flow, "in levare")
         self.assertEqual(lyricist.live_preview("### Versione nuova\n---\nBarra"), "Barra")
 
+    def test_subgenre_tone_and_bpm_cadence_reach_the_prompt(self):
+        drill = lyricist.system_prompt(ctx("it"))
+        self.assertIn("Sottogenere Drill (UK/NY) a 142 BPM", drill)
+        self.assertIn("aggressività alta", drill)
+        self.assertIn("half-time trap", drill)
+        boom = lyricist.system_prompt(lyricist.SongContext("boom_bap", "Hip-Hop", 90, "C Minor", "dusty", "", "en"))
+        self.assertIn("Subgenre Old School Boom Bap at 90 BPM", boom)
+        self.assertIn("punchlines and wordplay", boom)
+        self.assertIn("On-beat cadence", boom)
+        self.assertIn("share their last 2-3 letters", boom)
+        cloud = lyricist.system_prompt(lyricist.SongContext("cloud_rap", "Trap", 112, "A Minor", "", "", "fr"))
+        self.assertIn("Cadence moyenne", cloud)
+        self.assertIn("ton détaché", cloud)
+
+    def test_chorus_is_a_short_four_bar_hook(self):
+        self.assertEqual(lyricist.section_bars("chorus", 8), 4)
+        self.assertEqual(lyricist.section_bars("chorus", 2), 2)
+        self.assertEqual(lyricist.section_bars("verse", 16), 16)
+        task = lyricist.SectionTask(index=1, name="Ritornello", type="chorus", bars=4)
+        text = lyricist.user_prompt(ctx("it"), task)
+        self.assertIn("NON una strofa narrativa", text)
+        self.assertIn("la riga 3 ripete", text)
+        self.assertIn("4 barre da 4-6 parole", text)
+        verse = lyricist.SectionTask(index=0, name="Strofa", type="verse", bars=8)
+        self.assertIn("8 barre da 5-8 parole", lyricist.user_prompt(ctx("it"), verse))
+        self.assertIn("line 3 repeats", lyricist.user_prompt(ctx("en"), task))
+        self.assertIn("4 mesures de 4-6 mots", lyricist.user_prompt(ctx("fr"), task))
+
     def test_default_temperature(self):
         self.assertEqual(LyricsRequest.model_fields["temperature"].default, 0.75)
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RhymeCheckTests(unittest.TestCase):
+    def test_true_couplets_share_the_last_letters(self):
+        for a, b, code in (("nuit", "bruit", "fr"), ("rue", "perdue", "fr"), ("vetro", "indietro", "it"),
+                           ("cuore", "dolore", "it"), ("night", "fight", "en"), ("street", "heat", "en"),
+                           ("Corro per la strada (grr)", "Taglio come spada.", "it"), ("città", "realtà", "it")):
+            self.assertTrue(lyricist.rhymes(a, b, code), (a, b))
+
+    def test_fake_rhymes_and_repeats_are_rejected(self):
+        for a, b, code in (("brutal", "rue", "fr"), ("lueur", "pas", "fr"), ("froide", "bitume", "fr"),
+                           ("notte", "notte", "it"), ("città", "sera", "it"), ("", "cuore", "it")):
+            self.assertFalse(lyricist.rhymes(a, b, code), (a, b))
+
+    def test_unrhymed_couplets_trigger_one_named_retry(self):
+        c = ctx("fr")
+        task = lyricist.SectionTask(index=0, name="Couplet", type="verse", bars=4)
+        bad = ["Je roule seul, le son brutal.", "Je traîne encore dans la rue.",
+               "Je cherche au loin une lueur.", "Je ne recule pas."]
+        self.assertEqual(lyricist.unrhymed(bad, "fr"), [(0, 1), (2, 3)])
+        retry = lyricist.retry_prompt(c, task, bad)
+        self.assertIn("brutal/rue, lueur/pas", retry)
+        self.assertIn("RIMES:", retry)
+        good = ["Je marche seul dans la sombre nuit.", "Le cœur serré au milieu du bruit.",
+                "Les tours s'allument sur le bitume.", "J'écris ma vie à la plume."]
+        self.assertIsNone(lyricist.retry_prompt(c, task, good))
+        self.assertIn("Ce n'est pas le format", lyricist.retry_prompt(c, task, good[:1]))
+        self.assertGreater(lyricist.score(good, 4, "fr"), lyricist.score(bad, 4, "fr"))
+        self.assertGreater(lyricist.score(bad, 4, "fr"), lyricist.score(good[:1], 4, "fr"))
+
+    def test_odd_last_bar_is_not_a_couplet(self):
+        self.assertEqual(lyricist.unrhymed(["vetro", "indietro", "solo"], "it"), [])
