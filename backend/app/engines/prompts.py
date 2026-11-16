@@ -89,6 +89,15 @@ def tagged_lyrics(project: dict[str, Any], engine: str = "ace_step") -> str:
     return "\n\n".join(blocks)
 
 
+# ----------------------------------------------------------------- safety margin
+SAFETY_MARGIN, SAFE_LINE_S, SAFE_EXTRA_S = 1.35, 4.5, 12.0
+
+
+def safe_seconds(base: float, lines: int, extra: float = SAFE_EXTRA_S) -> float:
+    """Planned length + 35 %, never less than 4.5 s per sung line + ``extra`` (intro, pauses, fade)."""
+    return max(base * SAFETY_MARGIN, lines * SAFE_LINE_S + extra)
+
+
 # ----------------------------------------------------------------- YuE2 timing
 YUE_INTRO_S, YUE_OUTRO_S, YUE_MIN_LINE_S, YUE_BARS_PER_LINE = 4.0, 4.0, 2.2, 2
 
@@ -99,9 +108,9 @@ def yue_line_seconds(bpm: float) -> float:
 
 
 def yue_seconds(lyrics: str, bpm: float) -> float:
-    """YuE2 length from the sung lines only: 4 s intro + 2 bars per line + 4 s instrumental fade."""
+    """YuE2 length from the sung lines: (4 s intro + 2 bars per line + 4 s fade) with the safety margin."""
     lines = sum(1 for line in lyrics.splitlines() if line.strip() and not line.startswith("["))
-    return round(YUE_INTRO_S + lines * yue_line_seconds(bpm) + YUE_OUTRO_S, 2)
+    return round(safe_seconds(YUE_INTRO_S + lines * yue_line_seconds(bpm) + YUE_OUTRO_S, lines), 2)
 
 
 def lyrics_language(project: dict[str, Any]) -> str:
@@ -163,10 +172,12 @@ def _groups(sections: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
 
 
 def _segment(group: list[dict[str, Any]], bar_s: float, first: bool) -> Segment:
+    """One ACE-Step call; the 12 s intro/pause/fade floor is counted once, on the first segment."""
     lines = sum(len(s["lines"]) for s in group)
     seconds = sum(s["bars"] for s in group) * bar_s + lines * SECONDS_PER_LINE
     if first:
         seconds += INTRO_PAD_BARS * bar_s
+    seconds = safe_seconds(seconds, lines, SAFE_EXTRA_S if first else 0.0)
     lyrics = "\n\n".join(f"[{s['tag']}]\n" + "\n".join(s["lines"]) for s in group if s["lines"])
     return Segment([s["name"] for s in group], lyrics,
                    round(min(ACE_MAX_S, max(ACE_MIN_S, seconds)), 2))
@@ -175,8 +186,8 @@ def _segment(group: list[dict[str, Any]], bar_s: float, first: bool) -> Segment:
 def vocal_segments(project: dict[str, Any]) -> list[Segment]:
     """ACE-Step Beat + Voce plan.
 
-    Each segment lasts bars + 2.5 s per lyric line, the first one also gets a
-    6-bar instrumental pad. Songs over 16 bars are split section by section
+    Each segment lasts (bars + 2.5 s per lyric line, plus a 6-bar instrumental pad on the
+    first one) + 35 %, never less than 4.5 s per line (+12 s on the first one). Songs over 16 bars are split section by section
     (Intro+Verse 1, Chorus, Verse 2+Outro, ...); shorter ones render in one go."""
     sections = song_sections(project)
     bar_s = bar_seconds(project["settings"])

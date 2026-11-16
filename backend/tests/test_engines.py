@@ -90,14 +90,21 @@ class PlanTests(unittest.TestCase):
 
     def test_yue_duration_follows_sung_lines_only(self):
         yue = pipeline.plan("yue", "full", project(), 1)
-        self.assertAlmostEqual(yue.seconds, 4.0 + 2 * 8 * 60 / 140 + 4.0, places=2)
+        self.assertEqual(yue.seconds, 2 * 4.5 + 12.0)
         self.assertEqual(pipeline.worker_request(yue, SETTINGS, "/tmp")["duration"], yue.seconds)
 
     def test_yue_line_seconds_is_two_bars_never_below_floor(self):
         self.assertAlmostEqual(prompts.yue_line_seconds(142), 3.38, places=2)
         self.assertAlmostEqual(prompts.yue_line_seconds(80), 6.0)
         self.assertEqual(prompts.yue_line_seconds(250), 2.2)
-        self.assertEqual(prompts.yue_seconds("[Verse]\n\n[Outro]", 140), 8.0)
+        self.assertEqual(prompts.yue_seconds("[Verse]\n\n[Outro]", 140), 12.0)
+
+    def test_safety_margin_is_35_percent_or_4_5_s_per_line_plus_12(self):
+        self.assertAlmostEqual(prompts.safe_seconds(100.0, 10), 135.0)
+        self.assertAlmostEqual(prompts.safe_seconds(40.0, 20), 20 * 4.5 + 12)
+        lyrics = "[Verse]\n" + "\n".join(["riga."] * 28) + "\n\n[Outro]"
+        self.assertEqual(prompts.yue_seconds(lyrics, 250), round(28 * 4.5 + 12, 2))
+        self.assertEqual(prompts.yue_seconds(lyrics, 142), round((8 + 28 * 480 / 142) * 1.35, 2))
 
     def test_yue_italian_caption_asks_for_dry_clear_vocal(self):
         cap = pipeline.plan("yue", "full", project(), 1).caption
@@ -112,6 +119,7 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(yue_worker.semantic_budget(60.0), {"max_tokens": 1500})
         self.assertEqual(yue_worker.semantic_budget(5.0), {"max_tokens": 400})
         self.assertIsNone(yue_worker.semantic_budget(None))
+        self.assertEqual(yue_worker.semantic_budget(5000.0), {"max_tokens": yue_worker.MAX_TOKENS})
 
     def test_yue_caption_starts_with_language(self):
         self.assertTrue(pipeline.plan("yue", "full", project(), 1).caption.startswith("Italian, "))
@@ -164,7 +172,7 @@ class SegmentTests(unittest.TestCase):
         segs = prompts.vocal_segments(project())
         bar = 240 / 140
         self.assertEqual(len(segs), 1)
-        self.assertAlmostEqual(segs[0].duration, round(12 * bar + 6 * bar + 2 * 2.5, 2))
+        self.assertAlmostEqual(segs[0].duration, round((12 * bar + 6 * bar + 2 * 2.5) * 1.35, 2))
 
     def test_long_song_split_by_section_pad_only_on_first(self):
         segs = prompts.vocal_segments(long_project())
@@ -172,7 +180,8 @@ class SegmentTests(unittest.TestCase):
                          [["Intro", "Strofa 1"], ["Ritornello"], ["Strofa 2", "Outro"]])
         bar = 2.0
         self.assertEqual([s.duration for s in segs],
-                         [12 * bar + 6 * bar + 8 * 2.5, 4 * bar + 4 * 2.5, 12 * bar + 10 * 2.5])
+                         [round(x * 1.35, 2) for x in (12 * bar + 6 * bar + 8 * 2.5, 4 * bar + 4 * 2.5,
+                                                       12 * bar + 10 * 2.5)])
         self.assertTrue(segs[0].lyrics.startswith("[Verse]\nuno 0"))
         self.assertIn("[Outro]\nfine 0", segs[2].lyrics)
 
@@ -265,7 +274,7 @@ class OrderingTests(unittest.TestCase):
         self.assertEqual(events, ["full_song"])
         self.assertEqual(calls, [s.duration for s in p.segments])
         overlap = 2 * int(sr * stitch.CROSSFADE_MS / 1000)
-        self.assertEqual(audio.shape[1], int(sum(calls) * 100) - overlap)
+        self.assertEqual(audio.shape[1], sum(int(c * 100) for c in calls) - overlap)
         self.assertAlmostEqual(float(audio[0, -1]), 0.0, places=5)
 
 

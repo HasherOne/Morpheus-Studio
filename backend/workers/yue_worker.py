@@ -17,6 +17,7 @@ MODEL = os.environ.get("MORPHEUS_YUE_MODEL", "m-a-p/YuE2-3B")
 QUANT = os.environ.get("MORPHEUS_YUE_QUANT", "fp8")
 BUDGET = float(os.environ.get("MORPHEUS_VRAM_PEAK_GB", "14"))
 TOKENS_PER_SECOND = 25  # YuE2 semantic codec: 48 kHz / 1920-sample VAE frames
+MAX_TOKENS = 20000  # YuE2 context is 24576 tokens, lyrics/style prefix included
 _STAGES = {"nar": (0.45, 0.35, "YuE2 · sintesi acustica"), "vae": (0.8, 0.18, "YuE2 · decodifica VAE")}
 
 
@@ -37,7 +38,7 @@ def semantic_budget(duration: float | None) -> dict | None:
     """Cap the semantic tokens at the planned length so YuE2 does not improvise past the lyrics."""
     if not duration:
         return None
-    return {"max_tokens": max(400, int(round(float(duration) * TOKENS_PER_SECOND)))}
+    return {"max_tokens": min(MAX_TOKENS, max(400, int(round(float(duration) * TOKENS_PER_SECOND))))}
 
 
 def run(pipe, req: dict) -> dict:
