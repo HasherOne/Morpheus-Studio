@@ -46,6 +46,7 @@ export const api = {
       settings: StyleSettings
       sections: Pick<LyricsSection, 'name' | 'type' | 'text' | 'flow'>[]
       targets: number[] | null
+      complete?: boolean
       theme: string
       language: 'it' | 'en' | 'fr'
       model: string | null

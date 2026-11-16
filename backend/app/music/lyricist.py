@@ -19,6 +19,7 @@ class SectionTask:
     type: str
     bars: int
     previous_text: str = ""
+    keep: list[str] = field(default_factory=list)  # "Completa": bars already written, only ``bars`` more are asked
 
 
 @dataclass
@@ -61,6 +62,30 @@ def section_bars(kind: str, bars: int) -> int:
     return min(bars, HOOK_BARS) if kind == "chorus" else bars
 
 
+def hook_plan(types: list[str], targets: list[int]) -> tuple[list[int], dict[int, int]]:
+    """Whole-song writing: only the first targeted Chorus is written, later ones copy its hook.
+
+    Returns (sections to write, {copied chorus index: source chorus index})."""
+    choruses = [i for i in targets if types[i] == "chorus"]
+    if len(choruses) < 2:
+        return list(targets), {}
+    copies = {i: choruses[0] for i in choruses[1:]}
+    return [i for i in targets if i not in copies], copies
+
+
+def bar_lines(text: str) -> list[str]:
+    """Non-empty editor lines of a section (the bars a "Completa" request keeps)."""
+    return [line.strip() for line in text.splitlines() if line.strip() and not _FLOW.match(line.strip())]
+
+
+def complete_task(index: int, name: str, kind: str, bars: int, text: str) -> SectionTask | None:
+    """"Completa": keep the written bars and ask only the missing ones up to the planned
+    bar count (a 4-bar hook in an 8-bar Chorus can be extended); ``None`` if already full."""
+    keep = bar_lines(text)
+    missing = bars - len(keep)
+    return SectionTask(index, name, kind, missing, keep=keep) if missing > 0 else None
+
+
 def pairs(bars: int) -> int:
     """End-word rhyme pairs needed for ``bars`` bars (an odd last bar still gets a pair)."""
     return max(1, (bars + 1) // 2)
@@ -78,10 +103,16 @@ def user_prompt(ctx: SongContext, task: SectionTask) -> str:
     parts = [req["theme"].format(theme=ctx.theme or req["free"])]
     if others:
         parts.append(req["others"] + "\n\n".join(others)[-1800:])
-    if task.previous_text.strip():
+    if task.previous_text.strip() and not task.keep:
         parts.append(req["previous"] + task.previous_text.strip())
     words = HOOK_WORDS if task.type == "chorus" else BAR_WORDS
-    ask = req["ask"].format(name=task.name, bars=task.bars, pairs=pairs(task.bars), words=words)
+    if task.keep:
+        parts.append(req["have"] + "\n".join(task.keep))
+        ask = req["complete"].format(name=task.name, bars=task.bars, pairs=pairs(task.bars), words=words)
+        if len(task.keep) % 2:
+            ask += req["odd"].format(word=end_word(task.keep[-1]))
+    else:
+        ask = req["ask"].format(name=task.name, bars=task.bars, pairs=pairs(task.bars), words=words)
     parts.append(f"{lp.BRIEFS[code].get(task.type, '')}\n{ask}")
     return "\n\n".join(parts)
 
@@ -135,10 +166,10 @@ def parse(raw: str, bars: int) -> tuple[list[str], str]:
     return lines[:bars] if bars > 0 else lines, flow
 
 
-def live_preview(raw: str) -> str:
-    """Partial stream -> displayable text (drop the trailing FLOW line)."""
-    return "\n".join(l for l in raw.splitlines()
-                     if not (_FLOW.match(l.strip()) or _RHYME_PLAN.match(l.strip()) or _NOTE.match(l)))
+def live_preview(raw: str, keep: list[str] | None = None) -> str:
+    """Partial stream -> displayable text (drop the trailing FLOW line), after any kept bars."""
+    return "\n".join([*(keep or []), *(l for l in raw.splitlines()
+                     if not (_FLOW.match(l.strip()) or _RHYME_PLAN.match(l.strip()) or _NOTE.match(l)))])
 
 
 _TAIL_NOISE = re.compile(r"\([^)]*\)|\*[^*]*\*|\[[^\]]*\]")
@@ -173,14 +204,21 @@ def _plain(word: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", word) if not unicodedata.combining(c))
 
 
-def unrhymed(lines: list[str], code: str = "it") -> list[tuple[int, int]]:
-    """AABB couplets (0-based line indices) whose end words do not rhyme; an odd last bar is free."""
-    return [(i, i + 1) for i in range(0, len(lines) - 1, 2) if not rhymes(lines[i], lines[i + 1], code)]
+def unrhymed(lines: list[str], code: str = "it", start: int = 0) -> list[tuple[int, int]]:
+    """AABB couplets (0-based line indices) whose end words do not rhyme; an odd last bar is free.
+    ``start``: ignore couplets that end before that line (the bars kept by "Completa")."""
+    return [(i, i + 1) for i in range(0, len(lines) - 1, 2)
+            if i + 1 >= start and not rhymes(lines[i], lines[i + 1], code)]
 
 
-def score(lines: list[str], bars: int, code: str = "it") -> tuple[bool, int]:
+def _new_couplets(task: SectionTask, lines: list[str], code: str) -> tuple[list[str], list[tuple[int, int]]]:
+    full = [*task.keep, *lines]
+    return full, unrhymed(full, code, len(task.keep))
+
+
+def score(task: SectionTask, lines: list[str], code: str = "it") -> tuple[bool, int]:
     """Rank two attempts: complete enough first, then fewer broken couplets."""
-    return len(lines) >= max(1, bars // 2), -len(unrhymed(lines, code))
+    return len(lines) >= max(1, task.bars // 2), -len(_new_couplets(task, lines, code)[1])
 
 
 def retry_prompt(ctx: SongContext, task: SectionTask, lines: list[str] | None = None) -> str | None:
@@ -189,8 +227,8 @@ def retry_prompt(ctx: SongContext, task: SectionTask, lines: list[str] | None = 
     code = lp.lang(ctx.language)
     if lines is None or len(lines) < max(1, task.bars // 2):
         return lp.REQUEST[code]["retry"].format(bars=task.bars, name=task.name)
-    bad = unrhymed(lines, code)
+    full, bad = _new_couplets(task, lines, code)
     if not bad:
         return None
-    named = ", ".join(f"{end_word(lines[i])}/{end_word(lines[j])}" for i, j in bad)
+    named = ", ".join(f"{end_word(full[i])}/{end_word(full[j])}" for i, j in bad)
     return lp.RHYME_RETRY[code].format(pairs=named, name=task.name, bars=task.bars)

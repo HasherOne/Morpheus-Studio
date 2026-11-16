@@ -75,6 +75,7 @@ class LyricsRequest(BaseModel):
     settings: StyleSettings
     sections: list[LyricsSectionIn]
     targets: list[int] | None = None  # section indices to (re)write; None = all
+    complete: bool = False  # "Completa": keep the written bars, add only the missing ones
     theme: str = Field("", max_length=400)
     language: Literal["it", "en", "fr"] = "it"
     model: str | None = None

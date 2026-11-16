@@ -93,7 +93,7 @@ interface StudioState {
   writing: { job: string; targets: number[]; current: number | null; live: string } | null
   refreshLyricist: () => Promise<void>
   setLyricOpts: (patch: Partial<StudioState['lyricOpts']>) => void
-  generateLyrics: (targets?: number[]) => Promise<void>
+  generateLyrics: (targets?: number[], complete?: boolean) => Promise<void>
   pullModel: (model: string) => Promise<void>
   fireProbe: (sizeGb: number) => Promise<void>
 }
@@ -485,7 +485,7 @@ export const useStudio = create<StudioState>((set, get) => {
       set({ lyricOpts })
       localStorage.setItem('morpheus:lyricOpts', JSON.stringify(lyricOpts))
     },
-    generateLyrics: async (targets) => {
+    generateLyrics: async (targets, complete = false) => {
       const p = get().project
       if (!p || get().activeJob) return
       const { settings, lyricOpts } = get()
@@ -495,6 +495,7 @@ export const useStudio = create<StudioState>((set, get) => {
           settings,
           sections: sections.map(({ name, type, text, flow }) => ({ name, type, text, flow })),
           targets: targets ?? null,
+          complete,
           theme: lyricOpts.theme,
           language: lyricOpts.language,
           model: lyricOpts.model,

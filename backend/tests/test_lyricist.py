@@ -147,8 +147,44 @@ class RhymeCheckTests(unittest.TestCase):
                 "Les tours s'allument sur le bitume.", "J'écris ma vie à la plume."]
         self.assertIsNone(lyricist.retry_prompt(c, task, good))
         self.assertIn("Ce n'est pas le format", lyricist.retry_prompt(c, task, good[:1]))
-        self.assertGreater(lyricist.score(good, 4, "fr"), lyricist.score(bad, 4, "fr"))
-        self.assertGreater(lyricist.score(bad, 4, "fr"), lyricist.score(good[:1], 4, "fr"))
+        self.assertGreater(lyricist.score(task, good, "fr"), lyricist.score(task, bad, "fr"))
+        self.assertGreater(lyricist.score(task, bad, "fr"), lyricist.score(task, good[:1], "fr"))
 
     def test_odd_last_bar_is_not_a_couplet(self):
         self.assertEqual(lyricist.unrhymed(["vetro", "indietro", "solo"], "it"), [])
+
+
+class HookAndCompleteTests(unittest.TestCase):
+    def test_whole_song_writes_the_first_chorus_only(self):
+        types = ["intro", "verse", "chorus", "verse", "chorus", "outro"]
+        write, copies = lyricist.hook_plan(types, list(range(6)))
+        self.assertEqual(write, [0, 1, 2, 3, 5])
+        self.assertEqual(copies, {4: 2})
+        self.assertEqual(lyricist.hook_plan(types, [4]), ([4], {}))
+        self.assertEqual(lyricist.hook_plan(types, [1, 3]), ([1, 3], {}))
+
+    def test_complete_keeps_written_bars_and_asks_only_the_missing_ones(self):
+        text = "Cammino tra giganti di vetro.\nNon faccio un passo indietro.\n\nQui tutto sembra fermo.\nResto chiuso nello schermo."
+        task = lyricist.complete_task(1, "Strofa 1", "verse", 8, text)
+        self.assertEqual(task.bars, 4)
+        self.assertEqual(len(task.keep), 4)
+        self.assertIsNone(lyricist.complete_task(1, "Strofa 1", "verse", 4, text))
+        self.assertEqual(lyricist.complete_task(2, "Ritornello", "chorus", 8, text).bars, 4)
+        prompt = lyricist.user_prompt(ctx("it"), task)
+        self.assertIn("Barre già scritte", prompt)
+        self.assertIn("Resto chiuso nello schermo.", prompt)
+        self.assertIn("SOLO le 4 barre mancanti", prompt)
+        self.assertIn("rima baciata AABB", prompt)
+        self.assertIn("Resto chiuso nello schermo.\nIl", lyricist.live_preview("RIME: x/y\nIl", task.keep))
+
+    def test_complete_after_odd_bar_closes_its_couplet(self):
+        task = lyricist.complete_task(1, "Strofa 1", "verse", 4, "Cammino tra giganti di vetro.")
+        self.assertEqual(task.bars, 3)
+        self.assertIn('rimare con "vetro"', lyricist.user_prompt(ctx("it"), task))
+        self.assertIsNone(lyricist.retry_prompt(ctx("it"), task, ["Non torno indietro.", "Qui è fermo.", "Chiuso nello schermo."]))
+        retry = lyricist.retry_prompt(ctx("it"), task, ["Non mi fermo.", "Qui è notte.", "Chiuso nello schermo."])
+        self.assertIn("vetro/fermo", retry)
+        self.assertIn("notte/schermo", retry)
+
+    def test_complete_flag_defaults_to_off(self):
+        self.assertFalse(LyricsRequest.model_fields["complete"].default)

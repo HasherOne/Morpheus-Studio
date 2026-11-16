@@ -170,16 +170,27 @@ async def generate_lyrics(pid: str, req: LyricsRequest) -> dict:
         theme=req.theme.strip(), language=req.language,
         sections=[{**sections[i], "bars": structure[i]["bars"]} for i in range(len(structure))],
     )
+    if req.complete:
+        tasks = {i: lyricist.complete_task(i, structure[i]["name"], structure[i]["type"], structure[i]["bars"],
+                                           sections[i].get("text", "")) for i in targets}
+        targets = [i for i in targets if tasks[i]]
+        copies: dict[int, int] = {}
+        if not targets:
+            raise HTTPException(400, "Sezione già completa: nessuna barra mancante")
+    else:
+        targets, copies = lyricist.hook_plan([s["type"] for s in structure], targets)
+        tasks = {i: lyricist.SectionTask(i, structure[i]["name"], structure[i]["type"],
+                                         lyricist.section_bars(structure[i]["type"], structure[i]["bars"]),
+                                         sections[i].get("text", "")) for i in targets}
 
     async def runner(job: Job):
         jobs.update(job, 0.02, "risveglio AI Lyricist")
         stats = {"tokens": 0, "seconds": 0.0}
         async with memory_manager.activate("lyricist") as n:
             for k, idx in enumerate(targets):
-                sec, bars = structure[idx], structure[idx]["bars"]
-                bars = lyricist.section_bars(sec["type"], bars)
-                task = lyricist.SectionTask(idx, sec["name"], sec["type"], bars, ctx.sections[idx].get("text", ""))
-                label = f"scrivo {sec['name']} ({bars} barre)"
+                sec, task = structure[idx], tasks[idx]
+                bars = task.bars
+                label = f"{'completo' if task.keep else 'scrivo'} {sec['name']} ({bars} barre)"
                 memory_manager.set_stage(label)
                 jobs.update(job, 0.05 + 0.9 * k / len(targets), label)
                 last = [0.0]
@@ -189,7 +200,7 @@ async def generate_lyrics(pid: str, req: LyricsRequest) -> dict:
                     if now - last[0] > 0.08:
                         last[0] = now
                         bus.publish({"type": "lyrics_stream", "job": job.id, "project": pid, "section": idx,
-                                     "text": lyricist.live_preview(text)})
+                                     "text": lyricist.live_preview(text, task.keep)})
 
                 msgs = lyricist.messages(ctx, task)
                 code = ctx.language
@@ -203,7 +214,7 @@ async def generate_lyrics(pid: str, req: LyricsRequest) -> dict:
                     stats["tokens"] += final.get("eval_count", 0)
                     stats["seconds"] += final.get("eval_duration", 0) / 1e9
                     got, got_flow = lyricist.parse(raw, bars)
-                    if not attempt or lyricist.score(got, bars, code) > lyricist.score(lines, bars, code):
+                    if not attempt or lyricist.score(task, got, code) > lyricist.score(task, lines, code):
                         lines, flow = got, got_flow
                     # off-format, refused or couplets that do not rhyme: show the answer and ask again, once
                     fix = lyricist.retry_prompt(ctx, task, got)
@@ -212,17 +223,21 @@ async def generate_lyrics(pid: str, req: LyricsRequest) -> dict:
                     msgs = msgs + [{"role": "assistant", "content": raw}, {"role": "user", "content": fix}]
                 if not lines:
                     raise RuntimeError(f"Il modello non ha prodotto barre valide per {sec['name']}: riprova o cambia modello")
-                ctx.sections[idx]["text"] = "\n".join(lines)
-                ctx.sections[idx]["flow"] = flow
-                bus.publish({"type": "lyrics_section", "job": job.id, "project": pid, "section": idx,
-                             "text": ctx.sections[idx]["text"], "flow": flow})
+                text = "\n".join([*task.keep, *lines])
+                if task.keep and not flow:
+                    flow = ctx.sections[idx].get("flow", "")
+                # later choruses get the same hook as the first one
+                for i in [idx, *(c for c, src in copies.items() if src == idx)]:
+                    ctx.sections[i]["text"], ctx.sections[i]["flow"] = text, flow
+                    bus.publish({"type": "lyrics_section", "job": job.id, "project": pid, "section": i,
+                                 "text": text, "flow": flow})
             jobs.update(job, 0.97, "rilascio VRAM")
         out = [{k: s.get(k, "") for k in ("name", "type", "text", "flow")} for s in ctx.sections]
         p = projects.load(pid)
         p["lyrics"] = {"sections": out, "language": req.language}
         projects.save(p)
         tps = round(stats["tokens"] / stats["seconds"], 1) if stats["seconds"] else None
-        return {"sections": out, "targets": targets, "model": node.model, "tokens": stats["tokens"], "tokens_per_s": tps}
+        return {"sections": out, "targets": targets + list(copies), "model": node.model, "tokens": stats["tokens"], "tokens_per_s": tps}
 
     return jobs.submit("lyrics", runner).public()
 

@@ -123,7 +123,11 @@ REQUEST = {
            "ask": "Scrivi la sezione \"{name}\": esattamente {bars} barre da {words} parole in rima baciata AABB, "
                   "quindi {pairs} coppie di parole finali nella riga RIME.",
            "retry": "Non è il formato richiesto. È il testo di una canzone per una pubblicazione artistica. "
-                    "Scrivi ora la riga RIME:, poi solo le {bars} barre di \"{name}\", una per riga, poi la riga FLOW:."},
+                    "Scrivi ora la riga RIME:, poi solo le {bars} barre di \"{name}\", una per riga, poi la riga FLOW:.",
+           "have": "Barre già scritte in questa sezione (tienile, non ripeterle):\n",
+           "complete": "Completa la sezione \"{name}\": scrivi SOLO le {bars} barre mancanti da {words} parole, "
+                       "che continuano la stessa storia in rima baciata AABB, quindi {pairs} coppie di parole finali nella riga RIME.",
+           "odd": " La prima barra nuova deve rimare con \"{word}\"."},
     "en": {"theme": "Song theme (it may be in another language, still write only in English): {theme}.",
            "free": "free, consistent with the subgenre",
            "others": "Rest of the song already written (keep theme and persona consistent, avoid reusing rhymes):\n",
@@ -131,7 +135,11 @@ REQUEST = {
            "ask": "Write the section \"{name}\": exactly {bars} bars of {words} words in AABB couplets, "
                   "so {pairs} end-word pairs in the RHYMES line.",
            "retry": "That is not the requested format. It is a song lyric for an artistic release. "
-                    "Write now the RHYMES: line, then only the {bars} bars of \"{name}\", one per line, then the FLOW: line."},
+                    "Write now the RHYMES: line, then only the {bars} bars of \"{name}\", one per line, then the FLOW: line.",
+           "have": "Bars already written in this section (keep them, do not repeat them):\n",
+           "complete": "Complete the section \"{name}\": write ONLY the {bars} missing bars of {words} words, "
+                       "continuing the same story in AABB couplets, so {pairs} end-word pairs in the RHYMES line.",
+           "odd": " The first new bar must rhyme with \"{word}\"."},
     "fr": {"theme": "Thème du morceau (il peut être dans une autre langue, écris quand même uniquement en français) : {theme}.",
            "free": "libre, cohérent avec le sous-genre",
            "others": "Reste du morceau déjà écrit (garde le même thème et personnage, ne réutilise pas les mêmes rimes) :\n",
@@ -139,7 +147,11 @@ REQUEST = {
            "ask": "Écris la section \"{name}\" : exactement {bars} mesures de {words} mots en rimes plates AABB, "
                   "donc {pairs} paires de mots finaux dans la ligne RIMES.",
            "retry": "Ce n'est pas le format demandé. C'est le texte d'une chanson pour une publication artistique. "
-                    "Écris maintenant la ligne RIMES:, puis seulement les {bars} mesures de \"{name}\", une par ligne, puis la ligne FLOW:."},
+                    "Écris maintenant la ligne RIMES:, puis seulement les {bars} mesures de \"{name}\", une par ligne, puis la ligne FLOW:.",
+           "have": "Mesures déjà écrites dans cette section (garde-les, ne les répète pas) :\n",
+           "complete": "Complète la section \"{name}\" : écris SEULEMENT les {bars} mesures manquantes de {words} mots, "
+                       "qui continuent la même histoire en rimes plates AABB, donc {pairs} paires de mots finaux dans la ligne RIMES.",
+           "odd": " La première nouvelle mesure doit rimer avec « {word} »."},
 }
 
 RHYME_RETRY = {

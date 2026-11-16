@@ -1,4 +1,4 @@
-import { Download, Eraser, Feather, Loader2, RefreshCw, Sparkles, Wind } from 'lucide-react'
+import { Download, Eraser, Feather, ListPlus, Loader2, RefreshCw, Sparkles, Wind } from 'lucide-react'
 import clsx from 'clsx'
 import { useMemo, useState } from 'react'
 import { analyzeBars, cleanForVoice, RHYME_COLORS } from '../lib/lyrics'
@@ -46,14 +46,29 @@ function SectionEditor({ index }: { index: number }) {
             <Loader2 size={11} className="animate-spin" /> scrivo…
           </span>
         ) : (
+          <>
           <button
             className="ml-auto flex items-center gap-1 text-[10px] text-mist hover:text-neon-soft disabled:opacity-40 disabled:hover:text-mist"
+            disabled={busy || !ready || !filled || filled >= target}
+            title={
+              !ready ? 'AI Lyricist non disponibile'
+                : !filled ? 'Sezione vuota: usa Rigenera'
+                : filled >= target ? `${sec.name} ha già ${target} barre`
+                : `Tiene le ${filled} barre scritte e aggiunge le ${target - filled} mancanti (stessa storia, rime AABB)`
+            }
+            onClick={() => generateLyrics([index], true)}
+          >
+            <ListPlus size={11} /> Completa
+          </button>
+          <button
+            className="flex items-center gap-1 text-[10px] text-mist hover:text-neon-soft disabled:opacity-40 disabled:hover:text-mist"
             disabled={busy || !ready}
             title={ready ? `Riscrivi ${sec.name} con l'AI Lyricist` : 'AI Lyricist non disponibile'}
             onClick={() => generateLyrics([index])}
           >
             <RefreshCw size={11} className={clsx(queued && 'animate-spin')} /> Rigenera
           </button>
+          </>
         )}
       </div>
       <div className="relative flex min-h-0 flex-1 overflow-y-auto font-mono text-[12.5px] leading-6">
