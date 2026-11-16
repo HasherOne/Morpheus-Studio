@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.engines import prompts  # noqa: E402
 from app.engines import phonetic_ai  # noqa: E402
-from app.engines.vocal_text import italian_to_phonetic, split_long, voice_line, voice_lines  # noqa: E402
+from app.engines.vocal_text import italian_to_phonetic, voice_line, voice_lines  # noqa: E402
 
 
 class VoiceLineTests(unittest.TestCase):
@@ -22,19 +22,13 @@ class VoiceLineTests(unittest.TestCase):
     def test_flow_and_adlib_only_lines_are_dropped(self):
         self.assertEqual(voice_lines("FLOW: in levare\n(uh)\n\nBarra vera"), ["Barra vera."])
 
-    def test_long_bar_is_split_near_the_middle_preferring_commas(self):
-        line = "Ho la testa tra le nuvole, ma i piedi sul pavimento freddo"
-        self.assertEqual(split_long(line), ["Ho la testa tra le nuvole,", "ma i piedi sul pavimento freddo"])
-        bars = voice_line("uno due tre quattro cinque sei sette otto nove dieci undici dodici")
-        self.assertEqual(len(bars), 2)
-        self.assertTrue(all(len(b.split()) <= 7 for b in bars))
+    def test_long_bar_stays_on_one_line(self):
+        line = "Ho la testa tra le nuvole, ma i piedi sul pavimento freddo (yeah)"
+        self.assertEqual(voice_line(line), ["Ho la testa tra le nuvole, ma i piedi sul pavimento freddo."])
+        self.assertEqual(len(voice_lines("uno due tre quattro cinque sei sette otto nove dieci\nundici")), 2)
 
     def test_multiple_question_or_exclamation_marks_become_one_full_stop(self):
         self.assertEqual(voice_line("Chi sei?! Nessuno!!!"), ["Chi sei. Nessuno."])
-
-    def test_bars_over_seven_words_are_split(self):
-        self.assertEqual(voice_line("uno due tre quattro cinque sei sette otto"),
-                         ["uno due tre quattro.", "cinque sei sette otto."])
 
     def test_short_bar_is_untouched_except_full_stop(self):
         self.assertEqual(voice_line("Cemento e sole"), ["Cemento e sole."])

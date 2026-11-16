@@ -37,11 +37,19 @@ class SystemPromptTests(unittest.TestCase):
 
     def test_rhyme_first_rules_in_both_languages(self):
         it = lyricist.system_prompt(ctx("it"))
-        for needle in ("Rhyme-First", "RIME:", "strada/spada", "7-9 parole", "traduzioni dall'inglese"):
+        for needle in ("End-Word First", "RIME:", "strada/spada", "cuore/dolore", "6-9 parole",
+                       "filo narrativo", "traduzioni dall'inglese"):
             self.assertIn(needle, it)
         en = lyricist.system_prompt(ctx("en"))
         self.assertIn("RHYMES:", en)
-        self.assertIn("7-9 words", en)
+        self.assertIn("6-9 words", en)
+        self.assertIn("One story from Intro to Outro", en)
+
+    def test_user_prompt_asks_one_end_word_pair_every_two_bars(self):
+        task = lyricist.SectionTask(index=0, name="Strofa 1", type="verse", bars=8)
+        self.assertIn("8 barre, quindi 4 coppie di parole finali", lyricist.user_prompt(ctx("it"), task))
+        self.assertIn("so 4 end-word pairs", lyricist.user_prompt(ctx("en"), task))
+        self.assertEqual(lyricist.pairs(5), 3)
 
     def test_rhyme_plan_line_is_hidden_from_bars_and_preview(self):
         lines, flow = lyricist.parse("RIME: strada/spada\nBarra uno\nBarra due\nFLOW: in levare", 8)

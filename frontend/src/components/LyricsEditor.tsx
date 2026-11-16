@@ -1,7 +1,7 @@
 import { Download, Eraser, Feather, Loader2, RefreshCw, Sparkles, Wind } from 'lucide-react'
 import clsx from 'clsx'
 import { useMemo, useState } from 'react'
-import { analyzeBars, cleanForVoice, RHYME_COLORS, VOICE_MAX_WORDS } from '../lib/lyrics'
+import { analyzeBars, cleanForVoice, RHYME_COLORS } from '../lib/lyrics'
 import { lyricsFromStructure, useStudio } from '../store/useStudio'
 import { SECTION_COLORS } from '../lib/sections'
 
@@ -227,7 +227,7 @@ export function LyricsEditor() {
           <button
             className="btn h-7 text-[11px] disabled:opacity-50"
             disabled={!!activeJob}
-            title={`Spezza le barre oltre ${VOICE_MAX_WORDS} parole, così ACE-Step e YuE2 non devono correre`}
+            title="Toglie gli ad-libs e chiude ogni barra con un punto, senza spezzare le righe"
             onClick={cleanVoice}
           >
             <Eraser size={12} /> Pulisci per Voce

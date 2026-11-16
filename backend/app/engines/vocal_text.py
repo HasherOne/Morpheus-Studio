@@ -7,7 +7,6 @@ from __future__ import annotations
 import re
 import unicodedata
 
-MAX_WORDS = 7
 _FLOW_LINE = re.compile(r"^\s*\**\s*flow\s*\**\s*:", re.I)
 _ADLIB = re.compile(r"\([^)]*\)|\*[^*\n]*\*|\[[^\]]*\]")
 _APOSTROPHE = re.compile(r"['’‘`´]")
@@ -95,29 +94,14 @@ def italian_to_phonetic(line: str) -> str:
     return out
 
 
-def _break_at(words: list[str]) -> int:
-    """Split index nearest the middle, preferring a word that ends with a comma."""
-    mid = len(words) / 2
-    commas = [i + 1 for i, w in enumerate(words[:-1]) if w.endswith((",", ";", ":"))]
-    return min(commas, key=lambda i: abs(i - mid)) if commas else round(mid)
-
-
-def split_long(line: str, max_words: int = MAX_WORDS) -> list[str]:
-    """Break a bar longer than ``max_words`` words into balanced shorter bars."""
-    words = line.split()
-    if len(words) <= max_words:
-        return [line] if words else []
-    cut = _break_at(words)
-    return split_long(" ".join(words[:cut]), max_words) + split_long(" ".join(words[cut:]), max_words)
-
-
 def clean_line(line: str) -> list[str]:
-    """One editor bar -> short bars without ad-libs, FLOW notes, apostrophes or end punctuation."""
+    """One editor bar -> the same whole bar (never split) without ad-libs, FLOW notes, apostrophes
+    or end punctuation; ``[]`` when nothing singable is left."""
     if _FLOW_LINE.match(line):
         return []
     text = _NOISE.sub(" ", _APOSTROPHE.sub(" ", _ADLIB.sub(" ", line)))
-    text = " ".join(_MULTI_PUNCT.sub(".", text).split())
-    return [part.strip(_EDGE_PUNCT) for part in split_long(text) if part.strip(_EDGE_PUNCT)]
+    text = " ".join(_MULTI_PUNCT.sub(".", text).split()).strip(_EDGE_PUNCT)
+    return [text] if text else []
 
 
 RESPELL = {"": lambda b: b, "stress": italian_stress, "phonetic": italian_to_phonetic}

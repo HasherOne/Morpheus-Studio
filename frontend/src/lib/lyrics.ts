@@ -67,28 +67,14 @@ export function analyzeBars(text: string): BarInfo[] {
 
 export const RHYME_COLORS = ['#b14bff', '#22e5ff', '#f472b6', '#facc15', '#34d399', '#fb923c', '#818cf8', '#f87171']
 
-export const VOICE_MAX_WORDS = 7
-
-function splitBar(line: string, max: number): string[] {
-  const words = line.split(/\s+/).filter(Boolean)
-  if (words.length <= max) return words.length ? [words.join(' ')] : []
-  const mid = words.length / 2
-  const commas = words.slice(0, -1).flatMap((w, i) => (/[,;:]$/.test(w) ? [i + 1] : []))
-  const cut = commas.length ? commas.reduce((a, b) => (Math.abs(b - mid) < Math.abs(a - mid) ? b : a)) : Math.round(mid)
-  return [...splitBar(words.slice(0, cut).join(' '), max), ...splitBar(words.slice(cut).join(' '), max)]
-}
-
-/** "Pulisci per Voce": break bars longer than `max` words (ad-libs excluded) into shorter bars. */
-export function cleanForVoice(text: string, max = VOICE_MAX_WORDS): string {
+/** "Pulisci per Voce": drop ad-libs and close every bar with one full stop; bars are never split. */
+export function cleanForVoice(text: string): string {
   return text
     .split('\n')
     .flatMap((line) => {
       if (!line.trim()) return [line.trim()]
-      const adlibs = (line.match(ADLIB_RE) ?? []).join(' ')
-      const parts = splitBar(line.replace(ADLIB_RE, ' ').trim(), max)
-      if (!parts.length) return [line.trim()]
-      if (adlibs) parts[parts.length - 1] += ` ${adlibs}`
-      return parts.map((p) => p.replace(/\s+([,.;:!?])/g, '$1'))
+      const bar = line.replace(ADLIB_RE, ' ').replace(/\s*[!?]{2,}/g, '.').replace(/\s+/g, ' ').replace(/[\s,.;:!?…-]+$/, '').trim()
+      return bar ? [`${bar.replace(/\s+([,.;:!?])/g, '$1')}.`] : []
     })
     .join('\n')
 }

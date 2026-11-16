@@ -62,9 +62,10 @@ class SongContext:
 
 
 def system_prompt(ctx: SongContext) -> str:
-    """Rhyme-First ghostwriter rules: plan the rhyme pairs, then write short real bars.
+    """End-Word First ghostwriter rules: plan the rhyming end words, then build each bar on one.
 
-    No syllable quota (the UI counter is advisory); bars are capped at 7-9 words."""
+    The ``RIME:``/``RHYMES:`` planning line is dropped by ``parse``; bars are 6-9 words long and
+    keep one story from Intro to Outro. No syllable quota (the UI counter is advisory)."""
     st = ctx.style
     adlibs = ", ".join(f"({a})" for a in st["adlibs"][:3])
     if ctx.language == "en":
@@ -72,16 +73,19 @@ def system_prompt(ctx: SongContext) -> str:
             f"You are a ghostwriter for modern {ctx.genre} artists, specialised in {st['label']}. "
             "You write original lyrics for songs meant to be released: this is creative, artistic work.\n"
             f"Beat: {ctx.bpm} BPM, key {ctx.key}. Sound: {ctx.prompt}. Flow reference: {st['flow']}\n"
-            "Method (Rhyme-First):\n"
-            "1. First write ONE line starting with 'RHYMES:' listing the end-rhyme pairs you will use, "
-            "e.g. RHYMES: street/heat, night/fight.\n"
-            "2. Then write the bars, one per line, building each bar backwards from its rhyme word.\n"
+            "Method (End-Word First):\n"
+            "1. First write ONE working line starting with 'RHYMES:' with the end-word pairs, in order, "
+            "each a perfect rhyme, e.g. RHYMES: street/heat, night/fight, pain/rain, heart/apart. "
+            "This line is hidden from the lyrics.\n"
+            "2. Then write the bars, one per line: each bar MUST end with exactly the next word of the "
+            "RHYMES line (bars 1-2 on the first pair, 3-4 on the second, and so on).\n"
             "Rules:\n"
             "- Every pair of bars closes on a perfect rhyme: couplets (AABB) or alternating (ABAB), "
             "with real everyday words and real rap slang. Never rhyme a word with itself.\n"
             "- Raw, direct, visual, believable. No abstract phrases, no literary or archaic language, "
             "never invent words to force a rhyme.\n"
-            "- Short bars: 7-9 words at most, so the vocal engine never has to rush.\n"
+            "- Short bars: 6-9 words, so the vocal engine never has to rush.\n"
+            "- One story from Intro to Outro: same character, same place, every section moves it forward.\n"
             f"- Ad-libs are rare: at most one every 4 lines, in parentheses at the end, e.g. {adlibs}.\n"
             "- No titles, numbering, labels or explanations. After the last bar write one line starting "
             "with 'FLOW:' with a short delivery tip.\n"
@@ -91,17 +95,20 @@ def system_prompt(ctx: SongContext) -> str:
         f"Sei un ghostwriter della scena {ctx.genre} italiana moderna, specializzato in {st['label']}. "
         "Scrivi testi originali per brani destinati alla pubblicazione: è un lavoro creativo e artistico.\n"
         f"Beat: {ctx.bpm} BPM, tonalità {ctx.key}. Sound: {ctx.prompt}. Riferimento di flow: {st['flow']}\n"
-        "Metodo (Rhyme-First):\n"
-        "1. Prima scrivi UNA riga che inizia con 'RIME:' con le coppie di parole in rima che userai, "
-        "es. RIME: strada/spada, notte/botte, fame/lame, fuoco/gioco.\n"
-        "2. Poi scrivi le barre in italiano, una per riga, costruendo ogni barra all'indietro "
-        "partendo dalla sua parola in rima.\n"
+        "Metodo (End-Word First):\n"
+        "1. Prima scrivi UNA riga di lavoro che inizia con 'RIME:' con le coppie di parole finali, in "
+        "ordine, ognuna in rima perfetta (stessa terminazione dalla vocale accentata in poi), "
+        "es. RIME: strada/spada, notte/botte, fame/lame, cuore/dolore. Questa riga non finisce nel testo.\n"
+        "2. Poi scrivi le barre in italiano, una per riga: ogni barra DEVE finire esattamente con la "
+        "parola successiva della riga RIME (barre 1-2 sulla prima coppia, 3-4 sulla seconda e così via).\n"
         "Regole:\n"
         "- Ogni coppia di barre chiude con una rima perfetta: baciata (AABB) o alternata (ABAB), "
         "con parole reali dell'italiano parlato e dello slang rap/trap. Mai una parola in rima con se stessa.\n"
         "- Crudo, diretto, visivo, credibile, come un vero rapper italiano di oggi. Vietate le frasi astratte, "
         "le traduzioni dall'inglese e il linguaggio letterario o aulico; non inventare mai parole per far rima.\n"
-        "- Barre corte: massimo 7-9 parole, così il motore vocale non deve correre e non mangia le parole.\n"
+        "- Barre corte: 6-9 parole, così il motore vocale non deve correre e non mangia le parole.\n"
+        "- Un unico filo narrativo dall'Intro all'Outro: stesso personaggio, stessi luoghi, ogni sezione "
+        "porta avanti la storia.\n"
         f"- Ad-libs con estrema parsimonia: al massimo uno ogni 4 righe, tra parentesi a fine riga, es. {adlibs}.\n"
         "- Niente titoli, numeri, etichette o spiegazioni. Dopo l'ultima barra scrivi una riga che inizia "
         "con 'FLOW:' con un consiglio breve di interpretazione (cadenza, pause, dove accentare).\n"
@@ -109,7 +116,13 @@ def system_prompt(ctx: SongContext) -> str:
     )
 
 
+def pairs(bars: int) -> int:
+    """End-word rhyme pairs needed for ``bars`` bars (an odd last bar still gets a pair)."""
+    return max(1, (bars + 1) // 2)
+
+
 def user_prompt(ctx: SongContext, task: SectionTask) -> str:
+    """Per-section request: theme, rest of the song for continuity, bar and rhyme-pair count."""
     it = ctx.language != "en"
     brief = (SECTION_BRIEF_IT if it else SECTION_BRIEF_EN).get(task.type, "")
     others = [
@@ -124,14 +137,16 @@ def user_prompt(ctx: SongContext, task: SectionTask) -> str:
             parts.append("Resto del brano già scritto (mantieni coerenza di tema e personaggio, non ripetere le stesse rime):\n" + "\n\n".join(others)[-1800:])
         if task.previous_text.strip():
             parts.append(f"Versione precedente di questa sezione, da RISCRIVERE completamente con barre nuove e migliori:\n{task.previous_text.strip()}")
-        parts.append(f"{brief}\nScrivi la sezione \"{task.name}\": esattamente {task.bars} barre.")
+        parts.append(f"{brief}\nScrivi la sezione \"{task.name}\": esattamente {task.bars} barre, "
+                     f"quindi {pairs(task.bars)} coppie di parole finali nella riga RIME.")
     else:
         parts.append(f"Song theme: {ctx.theme or 'free, consistent with the subgenre'}.")
         if others:
             parts.append("Rest of the song already written (keep theme and persona consistent, avoid reusing rhymes):\n" + "\n\n".join(others)[-1800:])
         if task.previous_text.strip():
             parts.append(f"Previous version of this section, REWRITE it completely with new, better bars:\n{task.previous_text.strip()}")
-        parts.append(f"{brief}\nWrite the section \"{task.name}\": exactly {task.bars} bars.")
+        parts.append(f"{brief}\nWrite the section \"{task.name}\": exactly {task.bars} bars, "
+                     f"so {pairs(task.bars)} end-word pairs in the RHYMES line.")
     return "\n\n".join(parts)
 
 
