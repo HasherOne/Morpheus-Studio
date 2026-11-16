@@ -116,10 +116,11 @@ class PlanTests(unittest.TestCase):
     def test_yue_worker_caps_semantic_tokens(self):
         sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "workers"))
         import yue_worker
-        self.assertEqual(yue_worker.semantic_budget(60.0), {"max_tokens": (60 + 15) * 25})
-        self.assertEqual(yue_worker.semantic_budget(5.0), {"max_tokens": (5 + 15) * 25})
-        self.assertIsNone(yue_worker.semantic_budget(None))
-        self.assertEqual(yue_worker.semantic_budget(5000.0), {"max_tokens": yue_worker.MAX_TOKENS})
+        s = {"temperature": 0.95, "top_p": 0.92, "repetition_penalty": 1.12}
+        self.assertEqual(yue_worker.semantic_budget(60.0), {**s, "max_tokens": (60 + 15) * 25})
+        self.assertEqual(yue_worker.semantic_budget(5.0), {**s, "max_tokens": (5 + 15) * 25})
+        self.assertEqual(yue_worker.semantic_budget(None), s)
+        self.assertEqual(yue_worker.semantic_budget(5000.0), {**s, "max_tokens": yue_worker.MAX_TOKENS})
 
     def test_yue_fade_out_last_three_seconds(self):
         sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "workers"))
