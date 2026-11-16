@@ -56,7 +56,7 @@ class PlanTests(unittest.TestCase):
         lyr = {"language": "it", "sections": [
             {"name": "Strofa 1", "type": "verse", "text": "Nell'anima un sogno (yeah)\nChe forza i figli"}]}
         yue = pipeline.plan("yue", "full", project(lyr), 1)
-        self.assertEqual(yue.lyrics, "[Verse]\nNell ànima un sogno.\nChe forza i figli.\n\n[Outro]")
+        self.assertEqual(yue.lyrics, "[Verse]\nNell ànima un sogno.\nChe forza i figli.\n\n[Outro]\n\n")
         ace = pipeline.plan("ace_step", "full", project(lyr), 1)
         self.assertIn("Nell ànima un sonyo.\nKe fortsa i filyi.", ace.segments[0].lyrics)
         self.assertNotIn("[Outro]", ace.segments[0].lyrics)
@@ -73,7 +73,7 @@ class PlanTests(unittest.TestCase):
         yue = pipeline.plan("yue", "full", project(lyr), 1)
         self.assertTrue(yue.caption.startswith("French, "))
         self.assertEqual(yue.lyrics, "[Verse]\nJe marche seul dans la nuit chiche.\nLe cœur serré sur le bitume...\n\n"
-                                     "[Chorus]\nLes tours s'allument.\n\n[Outro]")
+                                     "[Chorus]\nLes tours s'allument.\n\n[Outro]\n\n")
 
     def test_pause_before_chorus_on_both_engines(self):
         lyr = {"language": "it", "sections": [
@@ -116,10 +116,37 @@ class PlanTests(unittest.TestCase):
     def test_yue_worker_caps_semantic_tokens(self):
         sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "workers"))
         import yue_worker
-        self.assertEqual(yue_worker.semantic_budget(60.0), {"max_tokens": 1500})
-        self.assertEqual(yue_worker.semantic_budget(5.0), {"max_tokens": 400})
+        self.assertEqual(yue_worker.semantic_budget(60.0), {"max_tokens": (60 + 15) * 25})
+        self.assertEqual(yue_worker.semantic_budget(5.0), {"max_tokens": (5 + 15) * 25})
         self.assertIsNone(yue_worker.semantic_budget(None))
         self.assertEqual(yue_worker.semantic_budget(5000.0), {"max_tokens": yue_worker.MAX_TOKENS})
+
+    def test_yue_fade_out_last_three_seconds(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "workers"))
+        import yue_worker
+        audio = np.ones((1000, 2), np.float32)
+        out = yue_worker.fade_out(audio, 100)
+        self.assertTrue(np.all(out[:700] == 1.0))
+        self.assertAlmostEqual(float(out[700, 0]), 1.0)
+        self.assertAlmostEqual(float(out[-1, 1]), 0.0)
+        self.assertTrue(np.all(np.diff(out[700:, 0]) <= 0))
+        self.assertTrue(np.all(audio == 1.0))
+        self.assertEqual(yue_worker.fade_out(np.ones(50, np.float32), 100).shape, (50,))
+
+    def test_yue_intro_stays_empty_and_its_lines_open_the_first_verse(self):
+        lyr = {"language": "it", "sections": [
+            {"name": "Intro", "type": "intro", "text": "Morpheus sulla traccia"},
+            {"name": "Ritornello", "type": "chorus", "text": "Ritornello uno"},
+            {"name": "Strofa 1", "type": "verse", "text": "Barra uno\nBarra due"}]}
+        yue = pipeline.plan("yue", "full", project(lyr), 1)
+        self.assertEqual(yue.lyrics, "[Intro]\n\n[Chorus]\nRitornello uno.\n\n"
+                                     "[Verse]\nMorpheus sulla traccia.\nBarra uno.\nBarra due.\n\n[Outro]\n\n")
+        lyr["sections"] = lyr["sections"][:2]
+        yue = pipeline.plan("yue", "full", project(lyr), 1)
+        self.assertEqual(yue.lyrics, "[Intro]\n\n[Verse]\nMorpheus sulla traccia...\n\n"
+                                     "[Chorus]\nRitornello uno.\n\n[Outro]\n\n")
+        ace = pipeline.plan("ace_step", "full", project(lyr), 1)
+        self.assertIn("Morpheus", ace.segments[0].lyrics)
 
     def test_yue_caption_starts_with_language(self):
         self.assertTrue(pipeline.plan("yue", "full", project(), 1).caption.startswith("Italian, "))
