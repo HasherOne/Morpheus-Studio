@@ -61,6 +61,20 @@ class PlanTests(unittest.TestCase):
         self.assertIn("Nell ànima un sonyo.\nKe fortsa i filyi.", ace.segments[0].lyrics)
         self.assertNotIn("[Outro]", ace.segments[0].lyrics)
 
+    def test_french_gets_french_caption_and_no_italian_respelling(self):
+        lyr = {"language": "fr", "sections": [
+            {"name": "Couplet", "type": "verse", "text": "Je marche seul dans la nuit chiche (yeah)\nLe cœur serré sur le bitume!!"},
+            {"name": "Refrain", "type": "chorus", "text": "Les tours s'allument"}]}
+        for engine in ("yue", "ace_step"):
+            p = pipeline.plan(engine, "full", project(lyr), 1)
+            self.assertEqual(p.language, "fr")
+            self.assertIn("french rap, clear french pronunciation, rhythmic trap flow, dry lead vocal", p.caption)
+            self.assertNotIn("Italian", p.caption)
+        yue = pipeline.plan("yue", "full", project(lyr), 1)
+        self.assertTrue(yue.caption.startswith("French, "))
+        self.assertEqual(yue.lyrics, "[Verse]\nJe marche seul dans la nuit chiche.\nLe cœur serré sur le bitume...\n\n"
+                                     "[Chorus]\nLes tours s allument.\n\n[Outro]")
+
     def test_pause_before_chorus_on_both_engines(self):
         lyr = {"language": "it", "sections": [
             {"name": "Strofa 1", "type": "verse", "text": "Barra uno\nBarra due!"},

@@ -158,9 +158,10 @@ function LyricistBar() {
         maxLength={400}
         onChange={(e) => setOpts({ theme: e.target.value })}
       />
-      <select className="field h-6 w-16 py-0 text-[11px]" value={opts.language} onChange={(e) => setOpts({ language: e.target.value as 'it' | 'en' })}>
+      <select className="field h-6 w-16 py-0 text-[11px]" value={opts.language} onChange={(e) => setOpts({ language: e.target.value as 'it' | 'en' | 'fr' })}>
         <option value="it">IT</option>
         <option value="en">EN</option>
+        <option value="fr">FR</option>
       </select>
       <label className="flex items-center gap-1 text-mist" title="Creatività (temperature)">
         Crea

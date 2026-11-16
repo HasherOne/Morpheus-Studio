@@ -20,7 +20,7 @@ from . import prompts, stitch
 Update = Callable[[float, str], None]
 ENGINE_NODES = {"musicgen": "beatmaker", "ace_step": "full_song", "yue": "yue"}
 VOCAL_ENGINES = {"ace_step", "yue"}
-_LANG_NAMES = {"it": "Italian", "en": "English"}
+_LANG_NAMES = {"it": "Italian", "en": "English", "fr": "French"}
 
 
 class PipelineError(ValueError):

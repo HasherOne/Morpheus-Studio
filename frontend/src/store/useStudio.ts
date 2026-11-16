@@ -89,7 +89,7 @@ interface StudioState {
 
   setLyrics: (sections: LyricsSection[]) => void
   lyricist: LyricistStatus | null
-  lyricOpts: { model: string | null; theme: string; language: 'it' | 'en'; temperature: number; phonetic: boolean }
+  lyricOpts: { model: string | null; theme: string; language: 'it' | 'en' | 'fr'; temperature: number; phonetic: boolean }
   writing: { job: string; targets: number[]; current: number | null; live: string } | null
   refreshLyricist: () => Promise<void>
   setLyricOpts: (patch: Partial<StudioState['lyricOpts']>) => void

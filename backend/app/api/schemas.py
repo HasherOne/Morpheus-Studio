@@ -40,7 +40,7 @@ class GenerateRequest(BaseModel):
     settings: StyleSettings | None = None
     # current AI Lyricist editor content, sung by ACE-Step / YuE in "full" mode
     lyrics: list[LyricsSectionIn] | None = None
-    language: Literal["it", "en"] | None = None
+    language: Literal["it", "en", "fr"] | None = None
     # "Fonetica Pro": let the Ollama model accent the Italian lyrics before the vocal engine
     phonetic_ai: bool = False
     lyricist_model: str | None = Field(None, max_length=120)
@@ -76,7 +76,7 @@ class LyricsRequest(BaseModel):
     sections: list[LyricsSectionIn]
     targets: list[int] | None = None  # section indices to (re)write; None = all
     theme: str = Field("", max_length=400)
-    language: Literal["it", "en"] = "it"
+    language: Literal["it", "en", "fr"] = "it"
     model: str | None = None
     temperature: float = Field(0.75, ge=0.1, le=1.5)
 

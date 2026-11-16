@@ -20,35 +20,51 @@ class SystemPromptTests(unittest.TestCase):
         text = lyricist.system_prompt(ctx("it"))
         self.assertIn("ghostwriter", text)
         self.assertIn("AABB", text)
-        self.assertIn("ABAB", text)
+        self.assertNotIn("ABAB", text)
         self.assertIn("uno ogni 4 righe", text)
-        self.assertIn("Cresciuto dove il cemento non lascia passare il sole", text)
+        self.assertIn("Cammino tra giganti di vetro.\nNon faccio neanche un passo indietro.", text)
 
-    def test_no_syllable_quota_in_any_language(self):
-        for lang in ("it", "en"):
-            text = lyricist.system_prompt(ctx(lang)).lower()
-            self.assertNotRegex(text, r"\d+\s*-\s*\d+\s*(sillabe|syllables)")
+    def test_short_aabb_bars_and_language_lock_in_every_language(self):
+        needles = {"it": ("5 a 8 parole", "8-11 sillabe", "Rima baciata perfetta AABB", "SOLO in italiano",
+                          "non mischiare mai le lingue", "Ma resto chiuso in questo schermo."),
+                   "en": ("5 to 8 words", "8-11 syllables", "AABB couplets are mandatory", "ONLY in English",
+                          "never mix languages", "Ready for the ultimate fight."),
+                   "fr": ("5 à 8 mots", "8-11 syllabes", "AABB obligatoires", "UNIQUEMENT en français",
+                          "ne mélange jamais les langues", "J'écris ma vie à la plume.")}
+        for lang, words in needles.items():
+            text = lyricist.system_prompt(ctx(lang))
+            for needle in words:
+                self.assertIn(needle, text, (lang, needle))
+
+    def test_italian_theme_still_asks_for_selected_language(self):
+        task = lyricist.SectionTask(index=0, name="Couplet", type="verse", bars=4)
+        c = ctx("fr")
+        c.theme = "notte in quartiere e voglia di riscatto"
+        text = lyricist.user_prompt(c, task)
+        self.assertIn("écris quand même uniquement en français) : notte in quartiere", text)
+        self.assertIn("Couplet : récit concret", text)
+        self.assertIn("RIMES:", lyricist.retry_prompt(c, task))
 
     def test_example_exchange_matches_output_format(self):
-        bars = lyricist.messages(ctx("it"), lyricist.SectionTask(0, "Strofa", "verse", 4))[2]["content"]
-        lines, flow = lyricist.parse(bars, 4)
-        self.assertEqual(len(lines), 4)
-        self.assertTrue(flow)
+        for lang in ("it", "en", "fr"):
+            bars = lyricist.messages(ctx(lang), lyricist.SectionTask(0, "Strofa", "verse", 4))[2]["content"]
+            lines, flow = lyricist.parse(bars, 4)
+            self.assertEqual(len(lines), 4, lang)
+            self.assertTrue(flow)
 
-    def test_rhyme_first_rules_in_both_languages(self):
+    def test_end_word_first_plan_line_in_every_language(self):
         it = lyricist.system_prompt(ctx("it"))
-        for needle in ("End-Word First", "RIME:", "strada/spada", "cuore/dolore", "6-9 parole",
-                       "filo narrativo", "traduzioni dall'inglese"):
+        for needle in ("End-Word First", "RIME:", "strada/spada", "cuore/dolore", "filo narrativo"):
             self.assertIn(needle, it)
-        en = lyricist.system_prompt(ctx("en"))
-        self.assertIn("RHYMES:", en)
-        self.assertIn("6-9 words", en)
-        self.assertIn("One story from Intro to Outro", en)
+        self.assertIn("RHYMES:", lyricist.system_prompt(ctx("en")))
+        self.assertIn("RIMES:", lyricist.system_prompt(ctx("fr")))
+        self.assertEqual(lyricist.parse("RIMES: rue/vue\nBarre un\nBarre deux", 4)[0], ["Barre un", "Barre deux"])
 
     def test_user_prompt_asks_one_end_word_pair_every_two_bars(self):
         task = lyricist.SectionTask(index=0, name="Strofa 1", type="verse", bars=8)
-        self.assertIn("8 barre, quindi 4 coppie di parole finali", lyricist.user_prompt(ctx("it"), task))
+        self.assertIn("8 barre da 5-8 parole in rima baciata AABB, quindi 4 coppie", lyricist.user_prompt(ctx("it"), task))
         self.assertIn("so 4 end-word pairs", lyricist.user_prompt(ctx("en"), task))
+        self.assertIn("donc 4 paires", lyricist.user_prompt(ctx("fr"), task))
         self.assertEqual(lyricist.pairs(5), 3)
 
     def test_rhyme_plan_line_is_hidden_from_bars_and_preview(self):

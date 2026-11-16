@@ -47,7 +47,7 @@ export const api = {
       sections: Pick<LyricsSection, 'name' | 'type' | 'text' | 'flow'>[]
       targets: number[] | null
       theme: string
-      language: 'it' | 'en'
+      language: 'it' | 'en' | 'fr'
       model: string | null
       temperature: number
     },
@@ -68,7 +68,7 @@ export const api = {
       settings: StyleSettings
       seed?: number
       lyrics?: { name: string; type: string; text: string; flow?: string }[]
-      language?: 'it' | 'en'
+      language?: 'it' | 'en' | 'fr'
       phonetic_ai?: boolean
       lyricist_model?: string | null
     },

@@ -17,7 +17,8 @@ _NAME_TYPES = (("ritornello", "chorus"), ("hook", "chorus"), ("chorus", "chorus"
 YUE_DICTION_IT = "italian rap, clear italian pronunciation, dry lead vocal, no vocal ad-libs"
 PHRASING = "steady rhythmic pocket, clean phrasing"
 DICTION = {"it": "clear articulated Italian vocals, crisp diction, front-center lead rap vocal",
-           "en": "clear articulated English vocals, crisp diction, front-center lead rap vocal"}
+           "en": "clear articulated English vocals, crisp diction, front-center lead rap vocal",
+           "fr": "french rap, clear french pronunciation, rhythmic trap flow, dry lead vocal"}
 
 
 def song_seconds(settings: dict[str, Any]) -> float:
@@ -48,7 +49,8 @@ def section_tag(sec: dict[str, Any]) -> str:
 
 
 def engine_lines(project: dict[str, Any], text: str, engine: str = "ace_step") -> list[str]:
-    """Section text -> vocal-engine bars; Italian gets digraph respelling on ACE-Step only.
+    """Section text -> vocal-engine bars; Italian gets digraph respelling on ACE-Step only,
+    English and French only the shared clean-up (no Italian respelling).
 
     YuE2's tokenizer reads standard Italian spelling better, so it only gets stress accents."""
     if lyrics_language(project) != "it":
@@ -105,7 +107,7 @@ def yue_seconds(lyrics: str, bpm: float) -> float:
 def lyrics_language(project: dict[str, Any]) -> str:
     """ISO 639-1 code chosen in the Lyricist panel (defaults to Italian)."""
     lang = project.get("lyrics", {}).get("language") or "it"
-    return lang if lang in {"it", "en"} else "it"
+    return lang if lang in DICTION else "it"
 
 
 # ----------------------------------------------------------------- ACE-Step timing
