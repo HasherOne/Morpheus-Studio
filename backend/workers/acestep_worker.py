@@ -57,7 +57,7 @@ def run(state, req: dict) -> dict:
         instrumental=instrumental, bpm=int(req["bpm"]), keyscale=req["key"],
         timesignature="4", duration=float(req["duration"]), seed=int(req["seed"]),
         vocal_language=req.get("language", "it") if not instrumental else "unknown",
-        inference_steps=8, shift=3.0,
+        inference_steps=60, guidance_scale=14.0, shift=3.0,
     )
     cfg = GenerationConfig(batch_size=1, use_random_seed=False, seeds=[int(req["seed"])],
                            audio_format="wav")
