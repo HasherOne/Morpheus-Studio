@@ -46,6 +46,48 @@ class PromptTests(unittest.TestCase):
         self.assertIn("instrumental", prompts.caption(SETTINGS, False))
 
 
+class SyllableTimingTests(unittest.TestCase):
+    def test_syllable_count_ignores_consonants(self):
+        self.assertEqual(prompts.syllable_count("non c'e piu tempo"), 6)
+        self.assertGreater(prompts.syllable_count(
+            "Dove il mio spirito combatte una guerra infinita"), 12)
+
+    def test_line_length_factor_scales_long_verses_only(self):
+        self.assertEqual(prompts.line_length_factor("Barra corta."), 1.0)
+        long_line = "Il dolore accende un fuoco che non muore mai."  # 15 sillabe
+        self.assertGreater(prompts.line_length_factor(long_line), 1.0)
+        self.assertLessEqual(prompts.line_length_factor(long_line), prompts.SYL_MAX_FACTOR)
+
+    def test_yue_seconds_gives_long_lines_more_time(self):
+        short = "[Verse]\n" + "\n".join(["riga corta."] * 8) + "\n\n[Outro]"
+        long_ = "[Verse]\n" + "\n".join(
+            ["Il mio corpo e un campo di battaglia che brucia sempre."] * 8) + "\n\n[Outro]"
+        self.assertGreater(prompts.yue_seconds(long_, 140), prompts.yue_seconds(short, 140))
+
+    def test_ace_segment_stretches_for_long_lines(self):
+        lyrics = {"language": "it", "sections": [
+            {"name": "Strofa 1", "type": "verse", "text": "Barra corta.\nBarra corta.", "flow": ""}]}
+        base = prompts.vocal_segments(project(lyrics))[0].duration
+        long_lyrics = {"language": "it", "sections": [
+            {"name": "Strofa 1", "type": "verse",
+             "text": "Il mio corpo e un campo di battaglia che brucia sempre.\n"
+                     "Nessuno vede le ferite che restano dentro la notte.", "flow": ""}]}
+        stretched = prompts.vocal_segments(project(long_lyrics))[0].duration
+        self.assertGreater(stretched, base)
+
+    def test_rage_trap_italian_caption_keeps_diction_clear(self):
+        rage = dict(SETTINGS, substyle="rage_trap")
+        cap = prompts.caption(rage, True, "it")
+        self.assertIn("no vocal distortion", cap)
+        self.assertIn("no screaming", cap)
+        self.assertNotIn("steady rhythmic pocket", cap)
+        # other substyles keep the standard phrasing
+        self.assertIn("steady rhythmic pocket", prompts.caption(SETTINGS, True, "it"))
+
+    def test_yue_blocks_cap_at_12_bars(self):
+        self.assertEqual(pipeline.YUE_BLOCK_BARS, 12)
+
+
 class PlanTests(unittest.TestCase):
     def test_full_mode_feeds_lyricist_text_to_vocal_engine(self):
         p = pipeline.plan("ace_step", "full", project(), 7)

@@ -27,7 +27,7 @@ Update = Callable[[float, str], None]
 
 # YuE2 is generated in blocks like ACE-Step once the song is long: one call for a
 # multi-minute song smears the vocal in the second half.
-YUE_BLOCK_BARS = 18
+YUE_BLOCK_BARS = 12  # long verses (13-17 syllables) sing cleaner in shorter blocks
 YUE_BLOCK_SECONDS = 75.0
 YUE_BLOCK_JOIN_MS = 80
 YUE_FADE_S = 4.0  # yue_worker fades the last seconds of every render; joined blocks drop that tail

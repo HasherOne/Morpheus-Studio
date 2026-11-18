@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 import _protocol as proto  # noqa: E402
 
 HOME = Path(os.environ["MORPHEUS_ENGINE_HOME"]) / "ACE-Step-1.5"
-DIT = os.environ.get("MORPHEUS_ACESTEP_DIT", "acestep-v15-turbo")
+DIT = os.environ.get("MORPHEUS_ACESTEP_DIT", "acestep-v15-base")
 LM = os.environ.get("MORPHEUS_ACESTEP_LM", "acestep-5Hz-lm-1.7B")
 LM_BACKEND = os.environ.get("MORPHEUS_ACESTEP_LM_BACKEND", "pt")
 

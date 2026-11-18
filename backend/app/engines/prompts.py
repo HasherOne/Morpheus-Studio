@@ -3,6 +3,7 @@
 Pure functions: no I/O, no torch, unit-tested in ``tests/test_engines.py``."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -16,6 +17,8 @@ _NAME_TYPES = (("ritornello", "chorus"), ("hook", "chorus"), ("chorus", "chorus"
                ("bridge", "bridge"), ("intro", "intro"), ("outro", "outro"))
 YUE_DICTION_IT = "italian rap, clear italian pronunciation, dry lead vocal, no vocal ad-libs"
 PHRASING = "steady rhythmic pocket, clean phrasing"
+RAGE_IT_VOCAL = ("hard aggressive Italian rap vocals, powerful clear diction, heavy rhythmic flow, "
+                 "no vocal distortion, no screaming, no autotune")
 DICTION = {"it": "clear articulated Italian vocals, crisp diction, front-center lead rap vocal",
            "en": "clear articulated English vocals, crisp diction, front-center lead rap vocal",
            "fr": "french rap, clear french pronunciation, rhythmic trap flow, dry lead vocal"}
@@ -34,8 +37,11 @@ def caption(settings: dict[str, Any], vocals: bool, language: str = "it") -> str
     if settings.get("prompt"):
         parts.append(settings["prompt"])
     parts.append(f"{settings.get('bpm', 140)} bpm, {settings.get('key', 'C Minor')}")
-    parts.append(f"male rap vocals, {DICTION.get(language, DICTION['it'])}, {PHRASING}" if vocals
-                 else "instrumental, no vocals")
+    if vocals and language == "it" and settings.get("substyle") == "rage_trap":
+        parts.append(RAGE_IT_VOCAL)
+    else:
+        parts.append(f"male rap vocals, {DICTION.get(language, DICTION['it'])}, {PHRASING}" if vocals
+                     else "instrumental, no vocals")
     return ", ".join(p.strip() for p in parts if p and p.strip())
 
 
@@ -131,10 +137,33 @@ def yue_line_seconds(bpm: float) -> float:
     return max(YUE_MIN_LINE_S, YUE_BARS_PER_LINE * 4 * 60 / float(bpm or 140))
 
 
+# Long verses (13-17 syllables, Hard/Rage Trap) need more air time per line or the vocal
+# eats syllables and rushes the rhymes; bars up to 11 syllables keep the base cost.
+SYL_BASE = 11
+SYL_MAX_FACTOR = 1.8
+_VOWELS = re.compile(r"[aeiouàèéìíòóùúâêîôûäëïöü]")
+
+
+def syllable_count(line: str) -> int:
+    """Rough sung-syllable estimate: one vowel sound per syllable."""
+    return max(1, len(_VOWELS.findall(line.lower())))
+
+
+def line_length_factor(line: str, base: int = SYL_BASE) -> float:
+    """1.0 for normal bars, up to ``SYL_MAX_FACTOR`` for long ones (never below 1)."""
+    return min(SYL_MAX_FACTOR, max(1.0, syllable_count(line) / base))
+
+
+def yue_line_cost(line: str, bpm: float) -> float:
+    """Seconds one sung line occupies, scaled by its syllable count."""
+    return yue_line_seconds(bpm) * line_length_factor(line)
+
+
 def yue_seconds(lyrics: str, bpm: float) -> float:
-    """YuE2 length from the sung lines: (4 s intro + 2 bars per line + 4 s fade) with the safety margin."""
-    lines = sum(1 for line in lyrics.splitlines() if line.strip() and not line.startswith("["))
-    return round(safe_seconds(YUE_INTRO_S + lines * yue_line_seconds(bpm) + YUE_OUTRO_S, lines), 2)
+    """YuE2 length from the sung lines: (4 s intro + per-line cost + 4 s fade) with the safety margin."""
+    sung = [line.strip() for line in lyrics.splitlines() if line.strip() and not line.startswith("[")]
+    total = YUE_INTRO_S + sum(yue_line_cost(line, bpm) for line in sung) + YUE_OUTRO_S
+    return round(safe_seconds(total, len(sung)), 2)
 
 
 def lyrics_language(project: dict[str, Any]) -> str:
@@ -197,11 +226,12 @@ def _groups(sections: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
 
 def _segment(group: list[dict[str, Any]], bar_s: float, first: bool) -> Segment:
     """One ACE-Step call; the 12 s intro/pause/fade floor is counted once, on the first segment."""
-    lines = sum(len(s["lines"]) for s in group)
-    seconds = sum(s["bars"] for s in group) * bar_s + lines * SECONDS_PER_LINE
+    all_lines = [line for s in group for line in s["lines"]]
+    seconds = (sum(s["bars"] for s in group) * bar_s
+               + sum(SECONDS_PER_LINE * line_length_factor(line) for line in all_lines))
     if first:
         seconds += INTRO_PAD_BARS * bar_s
-    seconds = safe_seconds(seconds, lines, SAFE_EXTRA_S if first else 0.0)
+    seconds = safe_seconds(seconds, len(all_lines), SAFE_EXTRA_S if first else 0.0)
     lyrics = "\n\n".join(f"[{s['tag']}]\n" + "\n".join(s["lines"]) for s in group if s["lines"])
     return Segment([s["name"] for s in group], lyrics,
                    round(min(ACE_MAX_S, max(ACE_MIN_S, seconds)), 2))
