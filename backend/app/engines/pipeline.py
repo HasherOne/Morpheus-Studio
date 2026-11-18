@@ -5,11 +5,17 @@ engine node (MusicGen / ACE-Step / YuE2) -> release + VRAM purge -> Demucs node
 the generator is fully unloaded before Demucs is even loaded."""
 from __future__ import annotations
 
+import gc
+import re
+import unicodedata
+from collections import Counter
 from dataclasses import dataclass, field
 from math import gcd
+from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 import numpy as np
+import soundfile as sf
 from scipy.signal import resample_poly
 from starlette.concurrency import run_in_threadpool
 
@@ -25,6 +31,11 @@ YUE_BLOCK_BARS = 18
 YUE_BLOCK_SECONDS = 75.0
 YUE_BLOCK_JOIN_MS = 80
 YUE_FADE_S = 4.0  # yue_worker fades the last seconds of every render; joined blocks drop that tail
+
+# Quality Gate: faster-whisper (small, fp16, <1 GB VRAM) checks every sung block before the stitch.
+QUALITY_MIN_COVERAGE = 0.70
+QUALITY_LOOP_WORDS = 3
+WHISPER_MODEL = "small"
 
 ENGINE_NODES = {"musicgen": "beatmaker", "ace_step": "full_song", "yue": "yue"}
 VOCAL_ENGINES = {"ace_step", "yue"}
@@ -78,12 +89,12 @@ def plan(engine: str, mode: str, project: dict[str, Any], seed: int) -> Plan:
 
 
 def worker_request(p: Plan, settings: dict[str, Any], out_dir: str,
-                   seg: prompts.Segment | None = None) -> dict[str, Any]:
-    """JSON payload for the ACE-Step / YuE2 workers (one ACE-Step segment if given)."""
+                   seg: prompts.Segment | None = None, seed: int | None = None) -> dict[str, Any]:
+    """JSON payload for the ACE-Step / YuE2 workers (one segment if given)."""
     lyrics, duration = (seg.lyrics, seg.duration) if seg else (p.lyrics, round(p.seconds, 2))
     return {"caption": p.caption, "lyrics": lyrics, "language": p.language,
             "bpm": settings["bpm"], "key": settings["key"], "duration": duration,
-            "seed": p.seed, "out_dir": out_dir}
+            "seed": p.seed if seed is None else seed, "out_dir": out_dir}
 
 
 def to_timeline(audio: np.ndarray, sr: int) -> np.ndarray:
@@ -194,7 +205,7 @@ def _yue_segments_plan(project: dict[str, Any], settings: dict[str, Any],
 
 
 def _ace_segments(node: Any, p: Plan, settings: dict[str, Any], out_dir: str,
-                  update: Update) -> tuple[np.ndarray, int]:
+                  update: Update, quality_gate: bool = False) -> tuple[np.ndarray, int]:
     """Render every ACE-Step segment with the same loaded model, then crossfade them."""
     chunks, sr, n = [], 0, len(p.segments)
     for i, seg in enumerate(p.segments):
@@ -202,12 +213,14 @@ def _ace_segments(node: Any, p: Plan, settings: dict[str, Any], out_dir: str,
         prog = _scaled(update, 0.05 + 0.53 * i / n, 0.05 + 0.53 * (i + 1) / n)
         prog(0.0, f"ACE-Step · sezione {i + 1}/{n}: {label} ({seg.duration:.0f}s)")
         audio, sr = node.generate(worker_request(p, settings, out_dir, seg), prog)
+        if quality_gate:
+            audio, sr = _quality_checked(node, p, settings, out_dir, seg, audio, sr, i, prog, update)
         chunks.append(audio)
     return stitch.crossfade_concat(chunks, sr), sr
 
 
 def _yue_segments(node: Any, p: Plan, settings: dict[str, Any], out_dir: str,
-                  update: Update) -> tuple[np.ndarray, int]:
+                  update: Update, quality_gate: bool = False) -> tuple[np.ndarray, int]:
     """Render every YuE2 block with the same seed and caption, then crossfade them."""
     chunks, sr, n = [], 0, len(p.segments)
     for i, seg in enumerate(p.segments):
@@ -215,6 +228,8 @@ def _yue_segments(node: Any, p: Plan, settings: dict[str, Any], out_dir: str,
         prog = _scaled(update, 0.05 + 0.53 * i / n, 0.05 + 0.53 * (i + 1) / n)
         prog(0.0, f"YuE2 · blocco {i + 1}/{n}: {label} ({seg.duration:.0f}s)")
         audio, sr = node.generate(worker_request(p, settings, out_dir, seg), prog)
+        if quality_gate:
+            audio, sr = _quality_checked(node, p, settings, out_dir, seg, audio, sr, i, prog, update)
         if i < n - 1:
             audio = _trim_block_fade(audio, sr)
         chunks.append(audio)
@@ -229,8 +244,95 @@ def _trim_block_fade(audio: np.ndarray, sr: int) -> np.ndarray:
     return x[..., :-n] if n > 0 else x
 
 
+# ----------------------------------------------------------------- quality gate
+def _vocal_words(text: str) -> list[str]:
+    """Expected-sung words: section tags and FLOW lines dropped, accents/punctuation removed."""
+    words: list[str] = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("[") or line.lower().startswith("flow"):
+            continue
+        line = unicodedata.normalize("NFKD", line.lower())
+        line = "".join(c for c in line if not unicodedata.combining(c))
+        words.extend(w for w in re.findall(r"[a-z0-9']+", line) if w.strip("'"))
+    return words
+
+
+def _tail_loop(words: list[str], n: int = QUALITY_LOOP_WORDS) -> bool:
+    """3+ identical words repeated consecutively at the very end of the transcript."""
+    if len(words) < n:
+        return False
+    tail = words[-n:]
+    return len(set(tail)) == 1
+
+
+def verify_vocal_quality(audio_path: str | Path, expected_lyrics: str,
+                         language: str = "it") -> dict[str, Any]:
+    """Transcribe one sung block with faster-whisper and score it.
+
+    Returns coverage (share of expected words heard), loop (tail repetition) and ok.
+    The model is loaded for this call only and its VRAM is released immediately after."""
+    from faster_whisper import WhisperModel
+
+    model = WhisperModel(WHISPER_MODEL, device="cuda", compute_type="float16")
+    try:
+        segments, _ = model.transcribe(str(audio_path), language=language, beam_size=5)
+        transcript = " ".join(seg.text for seg in segments)
+    finally:
+        del model
+        gc.collect()
+        try:
+            import torch
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+        except Exception:
+            pass
+    heard = _vocal_words(transcript)
+    expected = _vocal_words(expected_lyrics)
+    if not expected:
+        return {"ok": True, "coverage": 1.0, "loop": False, "transcript": transcript}
+    coverage = sum((Counter(expected) & Counter(heard)).values()) / len(expected)
+    loop = _tail_loop(heard)
+    return {"ok": coverage >= QUALITY_MIN_COVERAGE and not loop,
+            "coverage": round(coverage, 3), "loop": loop, "transcript": transcript}
+
+
+def _quality_checked(node: Any, p: Plan, settings: dict[str, Any], out_dir: str,
+                     seg: prompts.Segment, audio: np.ndarray, sr: int, index: int,
+                     prog: Update, update: Update) -> tuple[np.ndarray, int]:
+    """Quality Gate on one sung block: verify, and retry once with seed+1 if it fails."""
+    if not p.lyrics:
+        return audio, sr
+    path = Path(out_dir) / f"quality_{index}.wav"
+    sf.write(str(path), audio.T, sr)
+    try:
+        report = verify_vocal_quality(path, seg.lyrics, p.language)
+    except Exception as exc:  # gate must never break a generation
+        update(0.0, f"Quality Gate · controllo non disponibile ({exc})")
+        return audio, sr
+    finally:
+        path.unlink(missing_ok=True)
+    if report["ok"]:
+        prog(0.97, f"Quality Gate · {report['coverage']:.0%} parole riconosciute")
+        return audio, sr
+    reason = "loop finale" if report["loop"] else f"solo {report['coverage']:.0%} parole riconosciute"
+    prog(0.0, f"Quality Gate · {reason}: ritentativo con seed {p.seed + 1}")
+    retry, retry_sr = node.generate(worker_request(p, settings, out_dir, seg, seed=p.seed + 1), prog)
+    path2 = Path(out_dir) / f"quality_{index}_retry.wav"
+    sf.write(str(path2), retry.T, retry_sr)
+    try:
+        report2 = verify_vocal_quality(path2, seg.lyrics, p.language)
+        prog(0.99, f"Quality Gate · retry {report2['coverage']:.0%}"
+                  + (" (ancora diffuso)" if not report2["ok"] else ""))
+    except Exception:
+        pass
+    finally:
+        path2.unlink(missing_ok=True)
+    return retry, retry_sr
+
+
 async def generate_mix(p: Plan, settings: dict[str, Any], out_dir: str,
-                       update: Update) -> tuple[np.ndarray, int]:
+                       update: Update, quality_gate: bool = False) -> tuple[np.ndarray, int]:
     """GPU phase 1: run the selected engine; the node is released on exit."""
     node_name = ENGINE_NODES[p.engine]
     update(0.03, f"risveglio nodo {node_name}")
@@ -239,9 +341,11 @@ async def generate_mix(p: Plan, settings: dict[str, Any], out_dir: str,
         if p.engine == "musicgen":
             return await run_in_threadpool(node.generate, p.caption, p.seconds, p.seed, prog)
         if p.segments and p.engine == "ace_step":
-            audio, sr = await run_in_threadpool(_ace_segments, node, p, settings, out_dir, update)
+            audio, sr = await run_in_threadpool(_ace_segments, node, p, settings, out_dir, update,
+                                                quality_gate)
         elif p.segments:
-            audio, sr = await run_in_threadpool(_yue_segments, node, p, settings, out_dir, update)
+            audio, sr = await run_in_threadpool(_yue_segments, node, p, settings, out_dir, update,
+                                                quality_gate)
         else:
             audio, sr = await run_in_threadpool(node.generate, worker_request(p, settings, out_dir), prog)
         return (stitch.fade_out(audio, sr) if p.lyrics else audio), sr
@@ -258,10 +362,10 @@ async def split_stems(audio: np.ndarray, sr: int, update: Update) -> dict[str, n
 
 
 async def produce(p: Plan, settings: dict[str, Any], out_dir: str, update: Update,
-                  separate: bool, save_mix: Callable[[np.ndarray], Awaitable[None]]
-                  ) -> dict[str, np.ndarray]:
+                  separate: bool, save_mix: Callable[[np.ndarray], Awaitable[None]],
+                  quality_gate: bool = False) -> dict[str, np.ndarray]:
     """Full chain; the raw mix is saved before separation so it is never lost."""
-    audio, sr = await generate_mix(p, settings, out_dir, update)
+    audio, sr = await generate_mix(p, settings, out_dir, update, quality_gate)
     mix = to_timeline(audio, sr)
     await save_mix(mix)
     if not separate:

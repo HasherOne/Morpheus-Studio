@@ -1,4 +1,4 @@
-import { AlertTriangle, AudioWaveform, Drum, FileText, Loader2, Mic2, Scissors, Upload, Wand2 } from 'lucide-react'
+import { AlertTriangle, AudioWaveform, Drum, FileText, Loader2, Mic2, Scissors, ShieldCheck, Upload, Wand2 } from 'lucide-react'
 import clsx from 'clsx'
 import { useRef } from 'react'
 import { useStudio, type Engine } from '../store/useStudio'
@@ -15,7 +15,7 @@ const ENGINES: { id: Engine; node: string; label: string; desc: string; modes: M
 const JOB_LABELS: Record<string, string> = { generate: 'Generazione', lyrics: 'AI Lyricist', lyricist_pull: 'Download modello' }
 
 export function ProductionPanel() {
-  const { engineChoice, setEngineChoice, mode, setMode, separateStems, setSeparateStems, generate, activeJob, importFile, project, nodes } =
+  const { engineChoice, setEngineChoice, mode, setMode, separateStems, setSeparateStems, qualityGate, setQualityGate, generate, activeJob, importFile, project, nodes } =
     useStudio()
   const nodeOf = (name: string) => nodes.find((n) => n.name === name)
   const usable = (e: (typeof ENGINES)[number]) => nodeOf(e.node)?.available !== false
@@ -132,6 +132,24 @@ export function ProductionPanel() {
             onChange={(e) => setSeparateStems(e.target.checked)}
           />
         </label>
+
+        {vocalEngine && (
+          <label className="flex cursor-pointer items-center justify-between rounded-lg border border-edge bg-abyss px-2.5 py-2">
+            <span className="flex items-center gap-2 text-xs">
+              <ShieldCheck size={13} className="text-cyber" />
+              <span>
+                Controllo Qualità Voce
+                <div className="text-[10px] text-mist">Whisper riascolta ogni blocco e ritenta una volta se mangia parole o va in loop</div>
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              className="accent-[#b14bff]"
+              checked={qualityGate}
+              onChange={(e) => setQualityGate(e.target.checked)}
+            />
+          </label>
+        )}
 
         <button
           onClick={() => void generate()}

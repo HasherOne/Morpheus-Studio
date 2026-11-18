@@ -43,6 +43,8 @@ class GenerateRequest(BaseModel):
     language: Literal["it", "en", "fr"] | None = None
     # "Fonetica Pro": let the Ollama model accent the Italian lyrics before the vocal engine
     phonetic_ai: bool = False
+    # "Controllo Qualità Voce": faster-whisper checks every sung block
+    quality_gate: bool = True
     lyricist_model: str | None = Field(None, max_length=120)
 
 

@@ -71,6 +71,7 @@ export const api = {
       lyrics?: { name: string; type: string; text: string; flow?: string }[]
       language?: 'it' | 'en' | 'fr'
       phonetic_ai?: boolean
+      quality_gate?: boolean
       lyricist_model?: string | null
     },
   ) =>

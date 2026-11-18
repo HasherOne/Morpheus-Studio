@@ -50,6 +50,7 @@ interface StudioState {
   engineChoice: Engine
   mode: 'beat' | 'full'
   separateStems: boolean
+  qualityGate: boolean
   activeJob: Job | null
   probeResult: Record<string, unknown> | null
 
@@ -68,6 +69,7 @@ interface StudioState {
   setEngineChoice: (e: Engine) => void
   setMode: (m: 'beat' | 'full') => void
   setSeparateStems: (v: boolean) => void
+  setQualityGate: (v: boolean) => void
 
   openProject: (id: string) => Promise<void>
   newProject: (name?: string) => Promise<Project>
@@ -269,6 +271,7 @@ export const useStudio = create<StudioState>((set, get) => {
     engineChoice: 'test_synth',
     mode: 'full',
     separateStems: true,
+    qualityGate: true,
     activeJob: null,
     probeResult: null,
     bottomTab: 'mixer',
@@ -337,6 +340,7 @@ export const useStudio = create<StudioState>((set, get) => {
     setEngineChoice: (engineChoice) => set({ engineChoice }),
     setMode: (mode) => set({ mode }),
     setSeparateStems: (separateStems) => set({ separateStems }),
+    setQualityGate: (qualityGate: boolean) => set({ qualityGate }),
 
     openProject: async (id) => {
       const p = await api.project(id)
@@ -372,13 +376,14 @@ export const useStudio = create<StudioState>((set, get) => {
       if (!p) p = await get().newProject()
       try {
         get().pause()
-        const { engineChoice, mode, separateStems, settings, lyricOpts } = get()
+        const { engineChoice, mode, separateStems, qualityGate, settings, lyricOpts } = get()
         const vocal = mode === 'full' && engineChoice !== 'test_synth'
         const sections = get().project?.lyrics.sections ?? []
         const job = await api.generate(p.id, {
           engine: engineChoice,
           mode,
           separate_stems: separateStems,
+          quality_gate: qualityGate,
           settings,
           ...(vocal && {
             lyrics: sections.map(({ name, type, text, flow }) => ({ name, type, text, flow: flow ?? '' })),

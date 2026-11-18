@@ -319,7 +319,7 @@ def _submit_ai_generation(p: dict, req: GenerateRequest) -> dict:
             if phonetic_note:
                 update(0.03, phonetic_note)
         stems = await pipeline.produce(engine_plan, p["settings"], out_dir, update, req.separate_stems,
-                                       save_mix)
+                                       save_mix, quality_gate=req.quality_gate)
         memory_manager.set_stage("writing 24-bit stems")
         jobs.update(job, 0.93, "scrittura stem 24-bit nella timeline")
         await run_in_threadpool(projects.write_stems, p, stems, req.engine, take)
