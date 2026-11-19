@@ -271,7 +271,7 @@ export const useStudio = create<StudioState>((set, get) => {
     engineChoice: 'test_synth',
     mode: 'full',
     separateStems: true,
-    qualityGate: true,
+    qualityGate: false,
     activeJob: null,
     probeResult: null,
     bottomTab: 'mixer',

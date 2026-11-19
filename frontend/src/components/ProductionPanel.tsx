@@ -139,7 +139,7 @@ export function ProductionPanel() {
               <ShieldCheck size={13} className="text-cyber" />
               <span>
                 Controllo Qualità Voce
-                <div className="text-[10px] text-mist">Whisper riascolta ogni blocco e ritenta una volta se mangia parole o va in loop</div>
+                <div className="text-[10px] text-mist">Whisper riascolta ogni blocco e ritenta una volta solo se la voce va in loop</div>
               </span>
             </span>
             <input

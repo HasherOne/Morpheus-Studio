@@ -33,8 +33,11 @@ YUE_BLOCK_JOIN_MS = 80
 YUE_FADE_S = 4.0  # yue_worker fades the last seconds of every render; joined blocks drop that tail
 
 # Quality Gate: faster-whisper (small, fp16, <1 GB VRAM) checks every sung block before the stitch.
-QUALITY_MIN_COVERAGE = 0.70
-QUALITY_LOOP_WORDS = 3
+# Off by default: on aggressive rap beats Whisper rejects good takes and the seed+1 retry
+# breaks beat/voice coherence. When enabled it only retries on extreme tail loops; the word
+# coverage floor is low so normal rap diction is not flagged.
+QUALITY_MIN_COVERAGE = 0.40
+QUALITY_LOOP_WORDS = 4
 WHISPER_MODEL = "small"
 
 ENGINE_NODES = {"musicgen": "beatmaker", "ace_step": "full_song", "yue": "yue"}
@@ -259,7 +262,7 @@ def _vocal_words(text: str) -> list[str]:
 
 
 def _tail_loop(words: list[str], n: int = QUALITY_LOOP_WORDS) -> bool:
-    """3+ identical words repeated consecutively at the very end of the transcript."""
+    """4+ identical words repeated consecutively at the very end of the transcript."""
     if len(words) < n:
         return False
     tail = words[-n:]

@@ -48,10 +48,10 @@ class WordTests(unittest.TestCase):
         self.assertEqual(pipeline._vocal_words(text),
                          ["citta", "di", "vetro", "cuore", "notte", "notte"])
 
-    def test_tail_loop_needs_three_identical(self):
-        self.assertTrue(pipeline._tail_loop(["a", "b", "x", "x", "x"]))
-        self.assertFalse(pipeline._tail_loop(["a", "b", "x", "x"]))
-        self.assertFalse(pipeline._tail_loop(["x", "x", "y"]))
+    def test_tail_loop_needs_four_identical(self):
+        self.assertTrue(pipeline._tail_loop(["a", "b", "x", "x", "x", "x"]))
+        self.assertFalse(pipeline._tail_loop(["a", "b", "x", "x", "x"]))
+        self.assertFalse(pipeline._tail_loop(["x", "x", "y", "x"]))
 
 
 class VerifyTests(unittest.TestCase):
@@ -71,6 +71,13 @@ class VerifyTests(unittest.TestCase):
         self.assertEqual(report["coverage"], 1.0)
         self.assertFalse(report["loop"])
 
+    def test_rap_like_partial_coverage_still_passes(self):
+        # Whisper misses some words on aggressive beats: with the low floor this is not retried.
+        report = self._verify("Città vetro Notte",
+                              "[Verse]\nCittà di vetro, cuore.\n[Chorus]\nNotte. Notte.")
+        self.assertTrue(report["ok"])
+        self.assertGreaterEqual(report["coverage"], pipeline.QUALITY_MIN_COVERAGE)
+
     def test_low_coverage_fails(self):
         report = self._verify("solo una parola",
                               "[Verse]\nCittà di vetro, cuore.\n[Chorus]\nNotte. Notte.")
@@ -78,7 +85,7 @@ class VerifyTests(unittest.TestCase):
         self.assertLess(report["coverage"], pipeline.QUALITY_MIN_COVERAGE)
 
     def test_tail_loop_fails_even_with_full_words(self):
-        report = self._verify("Città di vetro cuore Notte Notte Notte",
+        report = self._verify("Città di vetro cuore Notte Notte Notte Notte",
                               "[Verse]\nCittà di vetro, cuore.\n[Chorus]\nNotte. Notte.")
         self.assertFalse(report["ok"])
         self.assertTrue(report["loop"])
