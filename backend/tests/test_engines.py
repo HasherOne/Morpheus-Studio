@@ -84,15 +84,21 @@ class SyllableTimingTests(unittest.TestCase):
         # other substyles keep the standard phrasing
         self.assertIn("steady rhythmic pocket", prompts.caption(SETTINGS, True, "it"))
 
-    def test_yue_blocks_cap_at_12_bars(self):
-        self.assertEqual(pipeline.YUE_BLOCK_BARS, 12)
-
 
 class PlanTests(unittest.TestCase):
     def test_full_mode_feeds_lyricist_text_to_vocal_engine(self):
         p = pipeline.plan("ace_step", "full", project(), 7)
         self.assertIn("Barra uno", p.lyrics)
         self.assertEqual(p.language, "it")
+
+    def test_yue_is_single_pass_even_for_long_songs(self):
+        # YuE2 renders the whole song in one call so the beat stays coherent; only ACE-Step segments.
+        long_settings = {**SETTINGS, "structure": [
+            {"name": f"Strofa {i}", "type": "verse", "bars": 16} for i in range(1, 7)]}
+        yue = pipeline.plan("yue", "full", {"settings": long_settings, "lyrics": LYRICS}, 7)
+        self.assertEqual(yue.segments, [])
+        ace = pipeline.plan("ace_step", "full", {"settings": long_settings, "lyrics": LYRICS}, 7)
+        self.assertTrue(ace.segments)
 
     def test_yue_gets_standard_spelling_stress_and_closing_outro(self):
         lyr = {"language": "it", "sections": [

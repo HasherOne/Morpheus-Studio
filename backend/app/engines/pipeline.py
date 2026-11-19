@@ -25,13 +25,6 @@ from . import prompts, stitch
 
 Update = Callable[[float, str], None]
 
-# YuE2 is generated in blocks like ACE-Step once the song is long: one call for a
-# multi-minute song smears the vocal in the second half.
-YUE_BLOCK_BARS = 12  # long verses (13-17 syllables) sing cleaner in shorter blocks
-YUE_BLOCK_SECONDS = 75.0
-YUE_BLOCK_JOIN_MS = 80
-YUE_FADE_S = 4.0  # yue_worker fades the last seconds of every render; joined blocks drop that tail
-
 # Quality Gate: faster-whisper (small, fp16, <1 GB VRAM) checks every sung block before the stitch.
 # Off by default: on aggressive rap beats Whisper rejects good takes and the seed+1 retry
 # breaks beat/voice coherence. When enabled it only retries on extreme tail loops; the word
@@ -84,10 +77,6 @@ def plan(engine: str, mode: str, project: dict[str, Any], seed: int) -> Plan:
         segments = (prompts.vocal_segments(project) if vocals
                     else [prompts.Segment([], "", round(seconds, 2))])
         seconds = sum(s.duration for s in segments)
-    if engine == "yue" and vocals:
-        segments = _yue_segments_plan(project, settings, seconds)
-        if segments:
-            seconds = sum(s.duration for s in segments)
     return Plan(engine, mode, seed, seconds, caption, lyrics, language, segments)
 
 
@@ -119,94 +108,6 @@ def _scaled(update: Update, lo: float, hi: float) -> Update:
     return inner
 
 
-def _yue_sections(project: dict[str, Any]) -> list[dict[str, Any]]:
-    """Structure sections with YuE2-ready lines (standard Italian spelling, stress accents)."""
-    lyr = project.get("lyrics", {}).get("sections", [])
-    by_name = {s.get("name"): s for s in lyr}
-    out = []
-    for i, sec in enumerate(project["settings"].get("structure", [])):
-        src = by_name.get(sec.get("name")) or (lyr[i] if i < len(lyr) else {})
-        out.append({"name": sec.get("name", ""), "tag": prompts.section_tag(sec),
-                    "type": sec.get("type", "verse"), "bars": int(sec.get("bars", 0)),
-                    "lines": prompts.engine_lines(project, src.get("text", ""), "yue")})
-    return out
-
-
-def _yue_blocks(sections: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
-    """Consecutive sections packed into blocks of at most ``YUE_BLOCK_BARS`` bars;
-    Intro joins the next block, Outro the previous one."""
-    groups: list[list[dict[str, Any]]] = []
-    pending: list[dict[str, Any]] = []
-    for sec in sections:
-        if sec["type"] == "outro" and groups and not pending:
-            groups[-1].append(sec)
-            continue
-        pending.append(sec)
-        if sec["type"] != "intro":
-            groups.append(pending)
-            pending = []
-    if pending:
-        groups.append(pending)
-    blocks: list[list[dict[str, Any]]] = []
-    for group in groups:
-        cur: list[dict[str, Any]] = []
-        for sec in group:
-            if cur and sum(x["bars"] for x in cur) + sec["bars"] > YUE_BLOCK_BARS:
-                blocks.append(cur)
-                cur = []
-            cur.append(sec)
-        if cur:
-            blocks.append(cur)
-    return blocks
-
-
-def _yue_block_lyrics(block: list[dict[str, Any]], first: bool, last: bool,
-                      sung_outro: bool) -> str:
-    """One block as YuE2 lyrics: an empty ``[Intro]`` only on the first block, the closing
-    empty ``[Outro]`` only on the last one (``[Instrumental]`` first if nothing is sung there)."""
-    parts = []
-    for i, sec in enumerate(block):
-        if not sec["lines"] and not (first and i == 0 and sec["type"] == "intro" and sec.get("had_lines")):
-            continue
-        parts.append("\n".join([f"[{sec['tag']}]", *sec["lines"]]))
-    if last:
-        if not sung_outro:
-            parts.append("[Instrumental]")
-        parts.append("[Outro]\n\n")
-    return "\n\n".join(parts)
-
-
-def _yue_segments_plan(project: dict[str, Any], settings: dict[str, Any],
-                       seconds: float) -> list[prompts.Segment]:
-    """YuE2 blocks once the song is long; ``[]`` keeps the single-pass generation."""
-    sections = _yue_sections(project)
-    total_bars = sum(s["bars"] for s in sections)
-    if total_bars <= YUE_BLOCK_BARS and seconds <= YUE_BLOCK_SECONDS:
-        return []
-    # YuE2 treats [Intro] as instrumental: its lines open the first Verse, [Intro] stays empty.
-    intro = next((s for s in sections if s["tag"] == "Intro" and s["lines"]), None)
-    if intro:
-        intro["had_lines"] = True
-        verse = next((s for s in sections if s["tag"] == "Verse" and s is not intro), None)
-        if verse is None:
-            at = sections.index(intro) + 1
-            sections.insert(at, {"name": "", "tag": "Verse", "type": "verse", "bars": 0,
-                                 "lines": intro["lines"]})
-        else:
-            verse["lines"] = intro["lines"] + verse["lines"]
-        intro["lines"] = []
-    prompts.breathe_before_chorus([s["tag"] for s in sections], [s["lines"] for s in sections])
-    sung_outro = any(s["type"] == "outro" and s["lines"] for s in sections)
-    bpm = settings.get("bpm", 140)
-    blocks = _yue_blocks(sections)
-    out = []
-    for i, block in enumerate(blocks):
-        lyrics = _yue_block_lyrics(block, i == 0, i == len(blocks) - 1, sung_outro)
-        out.append(prompts.Segment([s["name"] for s in block if s["name"]], lyrics,
-                                   prompts.yue_seconds(lyrics, bpm)))
-    return out
-
-
 def _ace_segments(node: Any, p: Plan, settings: dict[str, Any], out_dir: str,
                   update: Update, quality_gate: bool = False) -> tuple[np.ndarray, int]:
     """Render every ACE-Step segment with the same loaded model, then crossfade them."""
@@ -220,31 +121,6 @@ def _ace_segments(node: Any, p: Plan, settings: dict[str, Any], out_dir: str,
             audio, sr = _quality_checked(node, p, settings, out_dir, seg, audio, sr, i, prog, update)
         chunks.append(audio)
     return stitch.crossfade_concat(chunks, sr), sr
-
-
-def _yue_segments(node: Any, p: Plan, settings: dict[str, Any], out_dir: str,
-                  update: Update, quality_gate: bool = False) -> tuple[np.ndarray, int]:
-    """Render every YuE2 block with the same seed and caption, then crossfade them."""
-    chunks, sr, n = [], 0, len(p.segments)
-    for i, seg in enumerate(p.segments):
-        label = " + ".join(seg.names) or "blocco"
-        prog = _scaled(update, 0.05 + 0.53 * i / n, 0.05 + 0.53 * (i + 1) / n)
-        prog(0.0, f"YuE2 · blocco {i + 1}/{n}: {label} ({seg.duration:.0f}s)")
-        audio, sr = node.generate(worker_request(p, settings, out_dir, seg), prog)
-        if quality_gate:
-            audio, sr = _quality_checked(node, p, settings, out_dir, seg, audio, sr, i, prog, update)
-        if i < n - 1:
-            audio = _trim_block_fade(audio, sr)
-        chunks.append(audio)
-    return stitch.crossfade_concat(chunks, sr, YUE_BLOCK_JOIN_MS), sr
-
-
-def _trim_block_fade(audio: np.ndarray, sr: int) -> np.ndarray:
-    """Drop the worker's closing fade from a block that is not the last one, so the
-    crossfade does not dip to silence at every seam."""
-    x = np.asarray(audio)
-    n = min(int(sr * YUE_FADE_S), x.shape[-1] // 4)
-    return x[..., :-n] if n > 0 else x
 
 
 # ----------------------------------------------------------------- quality gate
@@ -345,9 +221,6 @@ async def generate_mix(p: Plan, settings: dict[str, Any], out_dir: str,
             return await run_in_threadpool(node.generate, p.caption, p.seconds, p.seed, prog)
         if p.segments and p.engine == "ace_step":
             audio, sr = await run_in_threadpool(_ace_segments, node, p, settings, out_dir, update,
-                                                quality_gate)
-        elif p.segments:
-            audio, sr = await run_in_threadpool(_yue_segments, node, p, settings, out_dir, update,
                                                 quality_gate)
         else:
             audio, sr = await run_in_threadpool(node.generate, worker_request(p, settings, out_dir), prog)
