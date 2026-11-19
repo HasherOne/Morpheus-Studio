@@ -33,8 +33,8 @@ QUALITY_MIN_COVERAGE = 0.40
 QUALITY_LOOP_WORDS = 4
 WHISPER_MODEL = "small"
 
-ENGINE_NODES = {"musicgen": "beatmaker", "ace_step": "full_song", "yue": "yue"}
-VOCAL_ENGINES = {"ace_step", "yue"}
+ENGINE_NODES = {"musicgen": "beatmaker", "ace_step": "full_song", "yue": "yue", "minimax": "minimax"}
+VOCAL_ENGINES = {"ace_step", "yue", "minimax"}
 _LANG_NAMES = {"it": "Italian", "en": "English", "fr": "French"}
 
 
@@ -74,6 +74,7 @@ def plan(engine: str, mode: str, project: dict[str, Any], seed: int) -> Plan:
     if engine == "yue":
         seconds = prompts.yue_seconds(lyrics, settings.get("bpm", 140))
     elif vocals:
+        # ACE-Step and MiniMax Music 3: bars + syllable-scaled line time + intro pad.
         seconds = prompts.ace_seconds(project)
     else:
         seconds = prompts.song_seconds(settings)

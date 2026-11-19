@@ -19,7 +19,7 @@ import type {
 } from '../lib/types'
 
 export type BottomTab = 'mixer' | 'lyrics' | 'nodes'
-export type Engine = 'test_synth' | 'musicgen' | 'ace_step' | 'yue'
+export type Engine = 'test_synth' | 'musicgen' | 'ace_step' | 'yue' | 'minimax'
 
 interface Toast {
   id: number

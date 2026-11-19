@@ -6,9 +6,10 @@ rem  Each engine gets its own isolated virtualenv under engines\<name>\.venv
 rem  because their pinned torch/transformers versions conflict with each other
 rem  and with the studio venv. MusicGen and Demucs live in the main .venv
 rem  (installed by install.bat).
-rem    install_engines.bat            -> both engines
+rem    install_engines.bat            -> tutti i motori
 rem    install_engines.bat acestep    -> ACE-Step 1.5 only
 rem    install_engines.bat yue        -> YuE2 only
+rem    install_engines.bat minimax    -> MiniMax Music 3 only
 rem  Model weights are downloaded on first use (ACE-Step ~10 GB, YuE2 ~8 GB).
 rem ===========================================================================
 cd /d "%~dp0"
@@ -26,9 +27,10 @@ if errorlevel 1 (
   set "PATH=%USERPROFILE%\.local\bin;%PATH%"
 )
 
-if /i "%TARGET%"=="all" (call :acestep || exit /b 1 & call :yue || exit /b 1)
+if /i "%TARGET%"=="all" (call :acestep || exit /b 1 & call :yue || exit /b 1 & call :minimax || exit /b 1)
 if /i "%TARGET%"=="acestep" call :acestep || exit /b 1
 if /i "%TARGET%"=="yue" call :yue || exit /b 1
+if /i "%TARGET%"=="minimax" call :minimax || exit /b 1
 echo.
 echo [OK] Motori vocali installati. Riavvia start.bat.
 exit /b 0
@@ -69,4 +71,16 @@ uv pip install -q --python "%YUE%\.venv\Scripts\python.exe" torch==2.10.0 --inde
 uv pip install -q --python "%YUE%\.venv\Scripts\python.exe" "%YUE%\YuE" || exit /b 1
 "%YUE%\.venv\Scripts\python.exe" -c "import torch, yue2; print('YuE2 OK, torch', torch.__version__, 'cuda', torch.cuda.is_available())" || exit /b 1
 echo ok>"%YUE%\.venv\morpheus_ready"
+exit /b 0
+
+:minimax
+echo.
+echo === MiniMax Music 3 ^(diffusers ModularPipeline, FP8 locale, Python 3.12^) ===
+set "MM=%ROOT%engines\minimax"
+if not exist "%MM%\.venv\Scripts\python.exe" uv venv -q --python 3.12 "%MM%\.venv" || exit /b 1
+uv pip install -q --python "%MM%\.venv\Scripts\python.exe" torch==2.7.1 --index-url https://download.pytorch.org/whl/cu128 || exit /b 1
+uv pip install -q --python "%MM%\.venv\Scripts\python.exe" "diffusers>=0.40" transformers accelerate soundfile || exit /b 1
+"%MM%\.venv\Scripts\python.exe" -c "import torch, diffusers; print('MiniMax OK, diffusers', diffusers.__version__, 'cuda', torch.cuda.is_available())" || exit /b 1
+if not exist "%MM%\model_fp8\config.json" (echo [AVVISO] Pes i MiniMax non trovati in engines\minimax\model_fp8 - scaricali prima di generare. & exit /b 0)
+echo ok>"%MM%\.venv\morpheus_ready"
 exit /b 0

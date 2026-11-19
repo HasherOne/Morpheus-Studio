@@ -10,6 +10,7 @@ const ENGINES: { id: Engine; node: string; label: string; desc: string; modes: M
   { id: 'musicgen', node: 'beatmaker', label: 'MusicGen-Large', desc: 'Stereo · fp16 · strumentali', modes: ['beat'] },
   { id: 'ace_step', node: 'full_song', label: 'ACE-Step 1.5', desc: 'Beat o Beat + Voce · bf16 · LM offload', modes: ['beat', 'full'] },
   { id: 'yue', node: 'yue', label: 'YuE2', desc: 'Song completa con voce · bf16 + fp8', modes: ['full'] },
+  { id: 'minimax', node: 'minimax', label: 'MiniMax Music 3', desc: '~12 GB · Song completa FP8 · fino a 5 min', modes: ['full'] },
 ]
 
 const JOB_LABELS: Record<string, string> = { generate: 'Generazione', lyrics: 'AI Lyricist', lyricist_pull: 'Download modello' }

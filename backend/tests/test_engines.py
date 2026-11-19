@@ -273,6 +273,66 @@ class AceTimingTests(unittest.TestCase):
         self.assertAlmostEqual(p.seconds, prompts.ace_seconds(long_project()))
 
 
+class MiniMaxTests(unittest.TestCase):
+    LONG = {"settings": {**SETTINGS, "structure": [
+        {"name": f"Strofa {i}", "type": "verse", "bars": 16} for i in range(1, 7)]},
+        "lyrics": LYRICS}
+
+    def test_minimax_is_a_single_pass_vocal_engine(self):
+        # MiniMax Music 3 renders the whole song in one continuous pass, like YuE2 and ACE-Step.
+        p = pipeline.plan("minimax", "full", self.LONG, 3)
+        self.assertFalse(hasattr(p, "segments"))
+        ace = pipeline.plan("ace_step", "full", self.LONG, 3)
+        self.assertEqual(p.seconds, ace.seconds)
+        self.assertIn("[Verse]", p.lyrics)
+        self.assertNotIn("[Outro]", p.lyrics)  # YuE2-only closing block
+
+    def test_minimax_worker_request_carries_caption_lyrics_duration_seed(self):
+        p = pipeline.plan("minimax", "full", project(), 9)
+        req = pipeline.worker_request(p, SETTINGS, "/tmp/out")
+        self.assertEqual((req["caption"], req["lyrics"], req["seed"]), (p.caption, p.lyrics, 9))
+        self.assertEqual(req["duration"], round(p.seconds, 2))
+
+    def test_minimax_node_points_at_the_local_fp8_folder(self):
+        from app.engines.vocal import MiniMaxNode
+
+        node = MiniMaxNode()
+        self.assertEqual((node.env_name, node.script, node.spec.name), ("minimax", "minimax_worker.py", "minimax"))
+        env = node.worker_env()
+        self.assertIn("MORPHEUS_MINIMAX_MODEL", env)
+        self.assertIn("MORPHEUS_VRAM_PEAK_GB", env)
+
+    def test_minimax_renders_through_the_generic_worker_path(self):
+        # generate_mix treats MiniMax exactly like the other vocal workers: one node, one call.
+        calls: list[str] = []
+
+        class Node:
+            def generate(self, req, prog):
+                calls.append(req["caption"])
+                return np.ones((2, 1000), np.float32), 1000
+
+        class Manager:
+            def set_stage(self, _):
+                pass
+
+            def activate(self, name):
+                class Ctx:
+                    async def __aenter__(self):
+                        calls.append(name)
+                        return Node()
+
+                    async def __aexit__(self, *exc):
+                        pass
+                return Ctx()
+
+        p = pipeline.plan("minimax", "full", project(), 5)
+        with patch.object(pipeline, "memory_manager", Manager()):
+            audio, sr = asyncio.run(pipeline.generate_mix(p, SETTINGS, "/tmp", lambda f, m: None))
+        self.assertEqual(calls[0], "minimax")
+        self.assertEqual(len(calls), 2)  # node name + the single generate call
+        self.assertEqual(audio.shape, (2, 1000))
+
+
 class StitchTests(unittest.TestCase):
     def test_crossfade_keeps_everything_but_the_overlap(self):
         a, b = np.ones((2, 1000), np.float32), np.ones((2, 500), np.float32)

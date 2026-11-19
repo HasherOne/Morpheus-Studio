@@ -205,7 +205,7 @@ def register_all() -> None:
     memory_manager.register(LyricistNode())
     from ..engines.demucs_node import DemucsNode
     from ..engines.musicgen import MusicGenNode
-    from ..engines.vocal import AceStepNode, YuENode
+    from ..engines.vocal import AceStepNode, MiniMaxNode, YuENode
 
-    for node in (MusicGenNode(), AceStepNode(), YuENode(), DemucsNode()):
+    for node in (MusicGenNode(), AceStepNode(), YuENode(), MiniMaxNode(), DemucsNode()):
         memory_manager.register(node)

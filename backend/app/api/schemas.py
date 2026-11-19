@@ -33,7 +33,7 @@ class ProjectUpdate(BaseModel):
 
 
 class GenerateRequest(BaseModel):
-    engine: Literal["test_synth", "musicgen", "ace_step", "yue"] = "test_synth"
+    engine: Literal["test_synth", "musicgen", "ace_step", "yue", "minimax"] = "test_synth"
     mode: Literal["beat", "full"] = "full"
     separate_stems: bool = True
     seed: int | None = None
