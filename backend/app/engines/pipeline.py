@@ -9,7 +9,7 @@ import gc
 import re
 import unicodedata
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from math import gcd
 from pathlib import Path
 from typing import Any, Awaitable, Callable
@@ -51,7 +51,6 @@ class Plan:
     caption: str
     lyrics: str
     language: str
-    segments: list[prompts.Segment] = field(default_factory=list)
 
 
 def plan(engine: str, mode: str, project: dict[str, Any], seed: int) -> Plan:
@@ -71,21 +70,21 @@ def plan(engine: str, mode: str, project: dict[str, Any], seed: int) -> Plan:
         caption = f"{_LANG_NAMES[language]}, {caption}"
         if language == "it":
             caption = f"{caption}, {prompts.YUE_DICTION_IT}"
-    seconds = prompts.yue_seconds(lyrics, settings.get("bpm", 140)) if engine == "yue" else prompts.song_seconds(settings)
-    segments: list[prompts.Segment] = []
-    if engine == "ace_step":
-        segments = (prompts.vocal_segments(project) if vocals
-                    else [prompts.Segment([], "", round(seconds, 2))])
-        seconds = sum(s.duration for s in segments)
-    return Plan(engine, mode, seed, seconds, caption, lyrics, language, segments)
+    # Both vocal engines render the whole song in one continuous pass (one seed, one style).
+    if engine == "yue":
+        seconds = prompts.yue_seconds(lyrics, settings.get("bpm", 140))
+    elif vocals:
+        seconds = prompts.ace_seconds(project)
+    else:
+        seconds = prompts.song_seconds(settings)
+    return Plan(engine, mode, seed, seconds, caption, lyrics, language)
 
 
 def worker_request(p: Plan, settings: dict[str, Any], out_dir: str,
-                   seg: prompts.Segment | None = None, seed: int | None = None) -> dict[str, Any]:
-    """JSON payload for the ACE-Step / YuE2 workers (one segment if given)."""
-    lyrics, duration = (seg.lyrics, seg.duration) if seg else (p.lyrics, round(p.seconds, 2))
-    return {"caption": p.caption, "lyrics": lyrics, "language": p.language,
-            "bpm": settings["bpm"], "key": settings["key"], "duration": duration,
+                   seed: int | None = None) -> dict[str, Any]:
+    """JSON payload for the ACE-Step / YuE2 workers (one continuous pass)."""
+    return {"caption": p.caption, "lyrics": p.lyrics, "language": p.language,
+            "bpm": settings["bpm"], "key": settings["key"], "duration": round(p.seconds, 2),
             "seed": p.seed if seed is None else seed, "out_dir": out_dir}
 
 
@@ -106,21 +105,6 @@ def _scaled(update: Update, lo: float, hi: float) -> Update:
         memory_manager.set_stage(msg)
         update(lo + (hi - lo) * max(0.0, min(1.0, frac)), msg)
     return inner
-
-
-def _ace_segments(node: Any, p: Plan, settings: dict[str, Any], out_dir: str,
-                  update: Update, quality_gate: bool = False) -> tuple[np.ndarray, int]:
-    """Render every ACE-Step segment with the same loaded model, then crossfade them."""
-    chunks, sr, n = [], 0, len(p.segments)
-    for i, seg in enumerate(p.segments):
-        label = " + ".join(seg.names) or "strumentale"
-        prog = _scaled(update, 0.05 + 0.53 * i / n, 0.05 + 0.53 * (i + 1) / n)
-        prog(0.0, f"ACE-Step · sezione {i + 1}/{n}: {label} ({seg.duration:.0f}s)")
-        audio, sr = node.generate(worker_request(p, settings, out_dir, seg), prog)
-        if quality_gate:
-            audio, sr = _quality_checked(node, p, settings, out_dir, seg, audio, sr, i, prog, update)
-        chunks.append(audio)
-    return stitch.crossfade_concat(chunks, sr), sr
 
 
 # ----------------------------------------------------------------- quality gate
@@ -177,15 +161,14 @@ def verify_vocal_quality(audio_path: str | Path, expected_lyrics: str,
 
 
 def _quality_checked(node: Any, p: Plan, settings: dict[str, Any], out_dir: str,
-                     seg: prompts.Segment, audio: np.ndarray, sr: int, index: int,
-                     prog: Update, update: Update) -> tuple[np.ndarray, int]:
-    """Quality Gate on one sung block: verify, and retry once with seed+1 if it fails."""
+                     audio: np.ndarray, sr: int, prog: Update, update: Update) -> tuple[np.ndarray, int]:
+    """Quality Gate on the whole sung track: verify, and retry once with seed+1 if it fails."""
     if not p.lyrics:
         return audio, sr
-    path = Path(out_dir) / f"quality_{index}.wav"
+    path = Path(out_dir) / "quality_mix.wav"
     sf.write(str(path), audio.T, sr)
     try:
-        report = verify_vocal_quality(path, seg.lyrics, p.language)
+        report = verify_vocal_quality(path, p.lyrics, p.language)
     except Exception as exc:  # gate must never break a generation
         update(0.0, f"Quality Gate · controllo non disponibile ({exc})")
         return audio, sr
@@ -196,11 +179,11 @@ def _quality_checked(node: Any, p: Plan, settings: dict[str, Any], out_dir: str,
         return audio, sr
     reason = "loop finale" if report["loop"] else f"solo {report['coverage']:.0%} parole riconosciute"
     prog(0.0, f"Quality Gate · {reason}: ritentativo con seed {p.seed + 1}")
-    retry, retry_sr = node.generate(worker_request(p, settings, out_dir, seg, seed=p.seed + 1), prog)
-    path2 = Path(out_dir) / f"quality_{index}_retry.wav"
+    retry, retry_sr = node.generate(worker_request(p, settings, out_dir, seed=p.seed + 1), prog)
+    path2 = Path(out_dir) / "quality_mix_retry.wav"
     sf.write(str(path2), retry.T, retry_sr)
     try:
-        report2 = verify_vocal_quality(path2, seg.lyrics, p.language)
+        report2 = verify_vocal_quality(path2, p.lyrics, p.language)
         prog(0.99, f"Quality Gate · retry {report2['coverage']:.0%}"
                   + (" (ancora diffuso)" if not report2["ok"] else ""))
     except Exception:
@@ -219,11 +202,10 @@ async def generate_mix(p: Plan, settings: dict[str, Any], out_dir: str,
     async with memory_manager.activate(node_name) as node:
         if p.engine == "musicgen":
             return await run_in_threadpool(node.generate, p.caption, p.seconds, p.seed, prog)
-        if p.segments and p.engine == "ace_step":
-            audio, sr = await run_in_threadpool(_ace_segments, node, p, settings, out_dir, update,
-                                                quality_gate)
-        else:
-            audio, sr = await run_in_threadpool(node.generate, worker_request(p, settings, out_dir), prog)
+        audio, sr = await run_in_threadpool(node.generate, worker_request(p, settings, out_dir), prog)
+        if quality_gate:
+            audio, sr = await run_in_threadpool(_quality_checked, node, p, settings, out_dir,
+                                                audio, sr, prog, update)
         return (stitch.fade_out(audio, sr) if p.lyrics else audio), sr
 
 

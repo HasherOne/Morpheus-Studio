@@ -1,4 +1,5 @@
-"""Quality Gate: word coverage, loop detection and single-block retry (faster-whisper mocked)."""
+"""Quality Gate: word coverage, loop detection and single-pass retry (faster-whisper mocked)."""
+import asyncio
 import sys
 import tempfile
 import types
@@ -10,7 +11,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app.engines import pipeline, prompts  # noqa: E402
+from app.engines import pipeline  # noqa: E402
 
 # torch must be imported before patch.dict(sys.modules): the lazy import inside
 # verify_vocal_quality would otherwise be wiped from sys.modules on patch exit.
@@ -92,8 +93,8 @@ class VerifyTests(unittest.TestCase):
 
 
 class RetryTests(unittest.TestCase):
-    def test_failed_block_retries_once_with_seed_plus_one(self):
-        project = {
+    def _project(self):
+        return {
             "settings": {"genre": "Trap", "substyle": "drill", "bpm": 140, "key": "F# Minor",
                          "prompt": "",
                          "structure": [{"name": "Strofa", "type": "verse", "bars": 8}]},
@@ -101,22 +102,42 @@ class RetryTests(unittest.TestCase):
                 {"name": "Strofa", "type": "verse", "text": "parola uno\nparola due",
                  "flow": ""}]},
         }
+
+    class _Manager:
+        def __init__(self, node):
+            self._node = node
+
+        def set_stage(self, _):
+            pass
+
+        def activate(self, name):
+            node = self._node
+
+            class Ctx:
+                async def __aenter__(self):
+                    return node
+
+                async def __aexit__(self, *exc):
+                    pass
+            return Ctx()
+
+    class Node:
+        def __init__(self):
+            self.calls = []
+
+        def generate(self, req, prog):
+            self.calls.append(req["seed"])
+            return np.ones((2, 400), np.float32), 100
+
+    def test_failed_pass_retries_once_with_seed_plus_one(self):
+        project = self._project()
         p = pipeline.plan("ace_step", "full", project, 7)
-        self.assertTrue(p.segments)
-
-        calls = []
-
-        class Node:
-            def generate(self, req, prog):
-                calls.append(req["seed"])
-                return np.ones((2, 400), np.float32), 100
-
-        transcripts = iter(["parola", "parola uno parola due"])
 
         class _Seg:
             def __init__(self, text):
                 self.text = text
 
+        transcripts = iter(["parola", "parola uno parola due"])
         module = types.ModuleType("faster_whisper")
 
         class WhisperModel:
@@ -127,31 +148,24 @@ class RetryTests(unittest.TestCase):
                 return [_Seg(next(transcripts, "parola uno parola due"))], None
 
         module.WhisperModel = WhisperModel
-        with tempfile.TemporaryDirectory() as tmp, patch.dict(sys.modules, {"faster_whisper": module}):
-            audio, sr = pipeline._ace_segments(Node(), p, project["settings"], tmp,
-                                               lambda f, m: None, quality_gate=True)
-        self.assertEqual(calls, [7, 8])  # first block fails the gate, retried once with seed+1
+        node = self.Node()
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(sys.modules, {"faster_whisper": module}), \
+                patch.object(pipeline, "memory_manager", self._Manager(node)):
+            audio, sr = asyncio.run(pipeline.generate_mix(p, project["settings"], tmp,
+                                                          lambda f, m: None, quality_gate=True))
+        self.assertEqual(node.calls, [7, 8])  # first take fails the gate, retried once with seed+1
         self.assertEqual(sr, 100)
+        self.assertEqual(audio.shape, (2, 400))
 
     def test_gate_disabled_never_calls_whisper(self):
         module = fake_whisper("parola uno parola due")
-        project = {
-            "settings": {"genre": "Trap", "substyle": "drill", "bpm": 140, "key": "C Minor",
-                         "prompt": "",
-                         "structure": [{"name": "Strofa", "type": "verse", "bars": 8}]},
-            "lyrics": {"language": "it", "sections": [
-                {"name": "Strofa", "type": "verse", "text": "parola uno\nparola due",
-                 "flow": ""}]},
-        }
+        project = self._project()
         p = pipeline.plan("ace_step", "full", project, 7)
-
-        class Node:
-            def generate(self, req, prog):
-                return np.ones((2, 400), np.float32), 100
-
-        with tempfile.TemporaryDirectory() as tmp, patch.dict(sys.modules, {"faster_whisper": module}):
-            pipeline._ace_segments(Node(), p, project["settings"], tmp, lambda f, m: None,
-                                   quality_gate=False)
+        node = self.Node()
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(sys.modules, {"faster_whisper": module}), \
+                patch.object(pipeline, "memory_manager", self._Manager(node)):
+            asyncio.run(pipeline.generate_mix(p, project["settings"], tmp, lambda f, m: None,
+                                              quality_gate=False))
         self.assertEqual(module.WhisperModel.calls, [])
 
 

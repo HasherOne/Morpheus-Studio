@@ -64,15 +64,15 @@ class SyllableTimingTests(unittest.TestCase):
             ["Il mio corpo e un campo di battaglia che brucia sempre."] * 8) + "\n\n[Outro]"
         self.assertGreater(prompts.yue_seconds(long_, 140), prompts.yue_seconds(short, 140))
 
-    def test_ace_segment_stretches_for_long_lines(self):
+    def test_ace_seconds_stretches_for_long_lines(self):
         lyrics = {"language": "it", "sections": [
             {"name": "Strofa 1", "type": "verse", "text": "Barra corta.\nBarra corta.", "flow": ""}]}
-        base = prompts.vocal_segments(project(lyrics))[0].duration
+        base = prompts.ace_seconds(project(lyrics))
         long_lyrics = {"language": "it", "sections": [
             {"name": "Strofa 1", "type": "verse",
              "text": "Il mio corpo e un campo di battaglia che brucia sempre.\n"
                      "Nessuno vede le ferite che restano dentro la notte.", "flow": ""}]}
-        stretched = prompts.vocal_segments(project(long_lyrics))[0].duration
+        stretched = prompts.ace_seconds(project(long_lyrics))
         self.assertGreater(stretched, base)
 
     def test_rage_trap_italian_caption_keeps_diction_clear(self):
@@ -91,14 +91,15 @@ class PlanTests(unittest.TestCase):
         self.assertIn("Barra uno", p.lyrics)
         self.assertEqual(p.language, "it")
 
-    def test_yue_is_single_pass_even_for_long_songs(self):
-        # YuE2 renders the whole song in one call so the beat stays coherent; only ACE-Step segments.
+    def test_both_engines_render_the_whole_song_in_one_pass(self):
+        # YuE2 and ACE-Step generate the entire song in a single continuous call (one seed,
+        # one style) so the beat and the voice stay coherent from intro to outro.
         long_settings = {**SETTINGS, "structure": [
             {"name": f"Strofa {i}", "type": "verse", "bars": 16} for i in range(1, 7)]}
-        yue = pipeline.plan("yue", "full", {"settings": long_settings, "lyrics": LYRICS}, 7)
-        self.assertEqual(yue.segments, [])
-        ace = pipeline.plan("ace_step", "full", {"settings": long_settings, "lyrics": LYRICS}, 7)
-        self.assertTrue(ace.segments)
+        src = {"settings": long_settings, "lyrics": LYRICS}
+        for engine in ("yue", "ace_step"):
+            p = pipeline.plan(engine, "full", src, 7)
+            self.assertFalse(hasattr(p, "segments"), engine)
 
     def test_yue_gets_standard_spelling_stress_and_closing_outro(self):
         lyr = {"language": "it", "sections": [
@@ -106,8 +107,9 @@ class PlanTests(unittest.TestCase):
         yue = pipeline.plan("yue", "full", project(lyr), 1)
         self.assertEqual(yue.lyrics, "[Verse]\nNell ànima un sogno.\nChe forza i figli.\n\n[Instrumental]\n\n[Outro]\n\n")
         ace = pipeline.plan("ace_step", "full", project(lyr), 1)
-        self.assertIn("Nell ànima un sonyo.\nKe fortsa i filyi.", ace.segments[0].lyrics)
-        self.assertNotIn("[Outro]", ace.segments[0].lyrics)
+        # ACE-Step gets the same clean Italian (stress accents, standard spelling, no phonetic hacks).
+        self.assertIn("Nell ànima un sogno.\nChe forza i figli.", ace.lyrics)
+        self.assertNotIn("[Outro]", ace.lyrics)
 
     def test_french_gets_french_caption_and_no_italian_respelling(self):
         lyr = {"language": "fr", "sections": [
@@ -194,7 +196,7 @@ class PlanTests(unittest.TestCase):
         sung = pipeline.plan("yue", "full", project(lyr), 1).lyrics
         self.assertNotIn("[Instrumental]", sung)
         self.assertTrue(sung.endswith("[Outro]\nFine della barra.\n\n[Outro]\n\n"))
-        self.assertNotIn("[Instrumental]", pipeline.plan("ace_step", "full", project(lyr), 1).segments[0].lyrics)
+        self.assertNotIn("[Instrumental]", pipeline.plan("ace_step", "full", project(lyr), 1).lyrics)
 
     def test_yue_intro_stays_empty_and_its_lines_open_the_first_verse(self):
         lyr = {"language": "it", "sections": [
@@ -209,7 +211,7 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(yue.lyrics, "[Intro]\n\n[Verse]\nMorpheus sulla traccia...\n\n"
                                      "[Chorus]\nRitornello uno.\n\n[Instrumental]\n\n[Outro]\n\n")
         ace = pipeline.plan("ace_step", "full", project(lyr), 1)
-        self.assertIn("Morpheus", ace.segments[0].lyrics)
+        self.assertIn("Morpheus", ace.lyrics)
 
     def test_yue_caption_starts_with_language(self):
         self.assertTrue(pipeline.plan("yue", "full", project(), 1).caption.startswith("Italian, "))
@@ -257,27 +259,18 @@ def long_project():
     ]}}
 
 
-class SegmentTests(unittest.TestCase):
-    def test_short_song_is_one_segment_with_pad_and_line_time(self):
-        segs = prompts.vocal_segments(project())
+class AceTimingTests(unittest.TestCase):
+    def test_short_song_counts_bars_pad_and_line_time(self):
         bar = 240 / 140
-        self.assertEqual(len(segs), 1)
-        self.assertAlmostEqual(segs[0].duration, round((12 * bar + 6 * bar + 2 * 2.5) * 1.35, 2))
+        self.assertAlmostEqual(prompts.ace_seconds(project()), round((12 * bar + 6 * bar + 2 * 2.5) * 1.35, 2))
 
-    def test_long_song_split_by_section_pad_only_on_first(self):
-        segs = prompts.vocal_segments(long_project())
-        self.assertEqual([s.names for s in segs],
-                         [["Intro", "Strofa 1"], ["Ritornello"], ["Strofa 2", "Outro"]])
-        bar = 2.0
-        self.assertEqual([s.duration for s in segs],
-                         [round(x * 1.35, 2) for x in (12 * bar + 6 * bar + 8 * 2.5, 4 * bar + 4 * 2.5,
-                                                       12 * bar + 10 * 2.5)])
-        self.assertTrue(segs[0].lyrics.startswith("[Verse]\nuno 0"))
-        self.assertIn("[Outro]\nfine 0", segs[2].lyrics)
+    def test_long_song_is_one_continuous_pass(self):
+        # 28 bars at 120 BPM + 6-bar pad + 22 sung lines, all in a single duration.
+        self.assertAlmostEqual(prompts.ace_seconds(long_project()), round((28 * 2.0 + 6 * 2.0 + 22 * 2.5) * 1.35, 2))
 
-    def test_plan_total_is_sum_of_segments(self):
+    def test_plan_seconds_matches_ace_seconds(self):
         p = pipeline.plan("ace_step", "full", long_project(), 1)
-        self.assertAlmostEqual(p.seconds, sum(s.duration for s in p.segments))
+        self.assertAlmostEqual(p.seconds, prompts.ace_seconds(long_project()))
 
 
 class StitchTests(unittest.TestCase):
@@ -335,7 +328,7 @@ class OrderingTests(unittest.TestCase):
                                   "load:stem_splitter", "release:stem_splitter"])
         self.assertEqual(sorted(stems), ["bass", "drums", "melody", "vocals"])
 
-    def test_ace_sections_share_one_activation_and_join_full_length(self):
+    def test_ace_renders_the_whole_song_in_one_call(self):
         calls: list[float] = []
         events: list[str] = []
 
@@ -362,9 +355,8 @@ class OrderingTests(unittest.TestCase):
         with patch.object(pipeline, "memory_manager", Manager()):
             audio, sr = asyncio.run(pipeline.generate_mix(p, LONG, "/tmp", lambda f, m: None))
         self.assertEqual(events, ["full_song"])
-        self.assertEqual(calls, [s.duration for s in p.segments])
-        overlap = 2 * int(sr * stitch.CROSSFADE_MS / 1000)
-        self.assertEqual(audio.shape[1], sum(int(c * 100) for c in calls) - overlap)
+        self.assertEqual(calls, [round(p.seconds, 2)])  # one continuous pass, whole-song duration
+        self.assertEqual(audio.shape[1], int(calls[0] * 100))
         self.assertAlmostEqual(float(audio[0, -1]), 0.0, places=5)
 
 

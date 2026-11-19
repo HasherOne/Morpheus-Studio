@@ -289,11 +289,23 @@ async def delete_project(pid: str) -> dict:
     return {"ok": True}
 
 
+def _engine_project(p: dict, req: GenerateRequest) -> dict:
+    """Engine inputs read exclusively from the current request: the BPM/key slider state and
+    the text in the editor at the moment "Genera Traccia" is pressed (never lyric-creation time)."""
+    settings = _settings_dict(req.settings) if req.settings is not None else p["settings"]
+    lyrics = p.get("lyrics") or {"sections": []}
+    if req.lyrics is not None:
+        lyrics = {"sections": [x.model_dump() for x in req.lyrics],
+                  "language": req.language or lyrics.get("language", "it")}
+    return {"settings": settings, "lyrics": lyrics}
+
+
 def _submit_ai_generation(p: dict, req: GenerateRequest) -> dict:
     """Step 3: real engines -> VRAM purge -> Demucs -> timeline stems."""
     seed = req.seed if req.seed is not None else random.randint(0, 2 ** 31 - 1)
+    engine_src = _engine_project(p, req)
     try:
-        plan = pipeline.plan(req.engine, req.mode, p, seed)
+        plan = pipeline.plan(req.engine, req.mode, engine_src, seed)
     except pipeline.PipelineError as exc:
         raise HTTPException(400, str(exc)) from exc
     needed = [pipeline.ENGINE_NODES[req.engine]] + (["stem_splitter"] if req.separate_stems else [])
@@ -314,12 +326,13 @@ def _submit_ai_generation(p: dict, req: GenerateRequest) -> dict:
 
         engine_plan, phonetic_note = plan, ""
         if req.phonetic_ai and plan.lyrics and plan.language == "it":
-            engine_project, phonetic_note = await phonetic_ai.accent_project(p, req.lyricist_model, update)
+            engine_project, phonetic_note = await phonetic_ai.accent_project(engine_src,
+                                                                             req.lyricist_model, update)
             engine_plan = pipeline.plan(req.engine, req.mode, engine_project, seed)
             if phonetic_note:
                 update(0.03, phonetic_note)
-        stems = await pipeline.produce(engine_plan, p["settings"], out_dir, update, req.separate_stems,
-                                       save_mix, quality_gate=req.quality_gate)
+        stems = await pipeline.produce(engine_plan, engine_src["settings"], out_dir, update,
+                                       req.separate_stems, save_mix, quality_gate=req.quality_gate)
         memory_manager.set_stage("writing 24-bit stems")
         jobs.update(job, 0.93, "scrittura stem 24-bit nella timeline")
         await run_in_threadpool(projects.write_stems, p, stems, req.engine, take)

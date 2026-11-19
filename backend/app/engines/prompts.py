@@ -4,7 +4,6 @@ Pure functions: no I/O, no torch, unit-tested in ``tests/test_engines.py``."""
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
 from typing import Any
 
 from ..music.presets import SUBSTYLES
@@ -55,13 +54,12 @@ def section_tag(sec: dict[str, Any]) -> str:
 
 
 def engine_lines(project: dict[str, Any], text: str, engine: str = "ace_step") -> list[str]:
-    """Section text -> vocal-engine bars; Italian gets digraph respelling on ACE-Step only,
-    English and French only the shared clean-up, apostrophes kept (no Italian respelling).
-
-    YuE2's tokenizer reads standard Italian spelling better, so it only gets stress accents."""
+    """Section text -> vocal-engine bars. Italian gets stress accents only (standard spelling,
+    no fake phonetic respelling: ACE-Step 1.5 reads it better and digraph hacks caused glitches);
+    English and French only the shared clean-up, apostrophes kept."""
     if lyrics_language(project) != "it":
         return voice_lines(text, keep_apostrophes=True)
-    return voice_lines(text, "stress" if engine == "yue" else "phonetic")
+    return voice_lines(text, "stress")
 
 
 def lyrics_sections(project: dict[str, Any], engine: str = "ace_step") -> list[tuple[str, list[str]]]:
@@ -175,16 +173,7 @@ def lyrics_language(project: dict[str, Any]) -> str:
 # ----------------------------------------------------------------- ACE-Step timing
 SECONDS_PER_LINE = 2.5
 INTRO_PAD_BARS = 6
-SECTION_SPLIT_BARS = 16
 ACE_MIN_S, ACE_MAX_S = 10.0, 600.0
-
-
-@dataclass
-class Segment:
-    """One ACE-Step call: consecutive sections rendered together."""
-    names: list[str]
-    lyrics: str
-    duration: float
 
 
 def bar_seconds(settings: dict[str, Any]) -> float:
@@ -207,44 +196,16 @@ def song_sections(project: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
-def _groups(sections: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
-    """Intro joins the next section, Outro joins the previous one, the rest stand alone."""
-    groups: list[list[dict[str, Any]]] = []
-    pending: list[dict[str, Any]] = []
-    for sec in sections:
-        if sec["type"] == "outro" and groups and not pending:
-            groups[-1].append(sec)
-            continue
-        pending.append(sec)
-        if sec["type"] != "intro":
-            groups.append(pending)
-            pending = []
-    if pending:
-        groups.append(pending)
-    return groups
+def ace_seconds(project: dict[str, Any]) -> float:
+    """ACE-Step Beat + Voce length for the whole song in one continuous pass.
 
-
-def _segment(group: list[dict[str, Any]], bar_s: float, first: bool) -> Segment:
-    """One ACE-Step call; the 12 s intro/pause/fade floor is counted once, on the first segment."""
-    all_lines = [line for s in group for line in s["lines"]]
-    seconds = (sum(s["bars"] for s in group) * bar_s
-               + sum(SECONDS_PER_LINE * line_length_factor(line) for line in all_lines))
-    if first:
-        seconds += INTRO_PAD_BARS * bar_s
-    seconds = safe_seconds(seconds, len(all_lines), SAFE_EXTRA_S if first else 0.0)
-    lyrics = "\n\n".join(f"[{s['tag']}]\n" + "\n".join(s["lines"]) for s in group if s["lines"])
-    return Segment([s["name"] for s in group], lyrics,
-                   round(min(ACE_MAX_S, max(ACE_MIN_S, seconds)), 2))
-
-
-def vocal_segments(project: dict[str, Any]) -> list[Segment]:
-    """ACE-Step Beat + Voce plan.
-
-    Each segment lasts (bars + 2.5 s per lyric line, plus a 6-bar instrumental pad on the
-    first one) + 35 %, never less than 4.5 s per line (+12 s on the first one). Songs over 16 bars are split section by section
-    (Intro+Verse 1, Chorus, Verse 2+Outro, ...); shorter ones render in one go."""
+    Bars at the project tempo + 2.5 s per sung line (syllable-scaled for long verses)
+    + a 6-bar intro pad, with the 35 % safety margin / 4.5 s-per-line floor."""
     sections = song_sections(project)
     bar_s = bar_seconds(project["settings"])
-    if sum(s["bars"] for s in sections) <= SECTION_SPLIT_BARS:
-        return [_segment(sections, bar_s, True)]
-    return [_segment(g, bar_s, i == 0) for i, g in enumerate(_groups(sections))]
+    all_lines = [line for s in sections for line in s["lines"]]
+    seconds = (sum(s["bars"] for s in sections) * bar_s
+               + INTRO_PAD_BARS * bar_s
+               + sum(SECONDS_PER_LINE * line_length_factor(line) for line in all_lines))
+    seconds = safe_seconds(seconds, len(all_lines))
+    return round(min(ACE_MAX_S, max(ACE_MIN_S, seconds)), 2)
