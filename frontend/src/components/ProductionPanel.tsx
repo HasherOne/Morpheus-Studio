@@ -16,7 +16,7 @@ const ENGINES: { id: Engine; node: string; label: string; desc: string; modes: M
 const JOB_LABELS: Record<string, string> = { generate: 'Generazione', lyrics: 'AI Lyricist', lyricist_pull: 'Download modello' }
 
 export function ProductionPanel() {
-  const { engineChoice, setEngineChoice, mode, setMode, separateStems, setSeparateStems, qualityGate, setQualityGate, generate, activeJob, importFile, project, nodes } =
+  const { engineChoice, setEngineChoice, mode, setMode, separateStems, setSeparateStems, qualityGate, setQualityGate, seedInput, setSeedInput, generate, activeJob, importFile, project, nodes } =
     useStudio()
   const nodeOf = (name: string) => nodes.find((n) => n.name === name)
   const usable = (e: (typeof ENGINES)[number]) => nodeOf(e.node)?.available !== false
@@ -151,6 +151,35 @@ export function ProductionPanel() {
             />
           </label>
         )}
+
+        <div className="flex items-center gap-2 rounded-lg border border-edge bg-abyss px-2.5 py-2">
+          <span className="shrink-0 text-[11px] font-semibold text-mist">Seed</span>
+          <input
+            type="number"
+            value={seedInput}
+            onChange={(e) => setSeedInput(e.target.value)}
+            placeholder="vuoto = casuale"
+            className="min-w-0 flex-1 bg-transparent font-mono text-xs text-slate-200 outline-none placeholder:text-mist/60"
+          />
+          {(project?.renders?.length ?? 0) > 0 && (
+            <button
+              type="button"
+              onClick={() => setSeedInput(String(project!.renders[project!.renders.length - 1].seed))}
+              className="shrink-0 rounded border border-cyber/50 px-1.5 py-0.5 text-[10px] font-semibold text-cyber-soft transition hover:bg-cyber/10"
+              title="Usa il seed dell'ultimo render"
+            >
+              Usa ultimo
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setSeedInput('')}
+            className="shrink-0 rounded px-1 text-xs text-mist transition hover:text-rose-400"
+            title="Svuota: torna al seed casuale"
+          >
+            ×
+          </button>
+        </div>
 
         <button
           onClick={() => void generate()}

@@ -51,6 +51,7 @@ interface StudioState {
   mode: 'beat' | 'full'
   separateStems: boolean
   qualityGate: boolean
+  seedInput: string
   activeJob: Job | null
   probeResult: Record<string, unknown> | null
 
@@ -70,6 +71,7 @@ interface StudioState {
   setMode: (m: 'beat' | 'full') => void
   setSeparateStems: (v: boolean) => void
   setQualityGate: (v: boolean) => void
+  setSeedInput: (v: string) => void
 
   openProject: (id: string) => Promise<void>
   newProject: (name?: string) => Promise<Project>
@@ -272,6 +274,7 @@ export const useStudio = create<StudioState>((set, get) => {
     mode: 'full',
     separateStems: true,
     qualityGate: false,
+    seedInput: '',
     activeJob: null,
     probeResult: null,
     bottomTab: 'mixer',
@@ -341,6 +344,7 @@ export const useStudio = create<StudioState>((set, get) => {
     setMode: (mode) => set({ mode }),
     setSeparateStems: (separateStems) => set({ separateStems }),
     setQualityGate: (qualityGate: boolean) => set({ qualityGate }),
+    setSeedInput: (seedInput: string) => set({ seedInput }),
 
     openProject: async (id) => {
       const p = await api.project(id)
@@ -376,7 +380,7 @@ export const useStudio = create<StudioState>((set, get) => {
       if (!p) p = await get().newProject()
       try {
         get().pause()
-        const { engineChoice, mode, separateStems, qualityGate, settings, lyricOpts } = get()
+        const { engineChoice, mode, separateStems, qualityGate, seedInput, settings, lyricOpts } = get()
         const vocal = mode === 'full' && engineChoice !== 'test_synth'
         const sections = get().project?.lyrics.sections ?? []
         const job = await api.generate(p.id, {
@@ -384,6 +388,7 @@ export const useStudio = create<StudioState>((set, get) => {
           mode,
           separate_stems: separateStems,
           quality_gate: qualityGate,
+          seed: seedInput.trim() ? Number(seedInput) : undefined,
           settings,
           ...(vocal && {
             lyrics: sections.map(({ name, type, text, flow }) => ({ name, type, text, flow: flow ?? '' })),
