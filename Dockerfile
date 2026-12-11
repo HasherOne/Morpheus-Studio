@@ -10,6 +10,10 @@ RUN pip install --no-cache-dir torch==2.10.0 --index-url https://download.pytorc
 # install_engines.bat, and handler.py runs it as a subprocess.
 RUN pip install --no-cache-dir runpod soundfile scipy "transformers==4.57.6" "huggingface-hub==0.36.2" "accelerate>=1.0,<2" einops omegaconf sentencepiece protobuf
 RUN git clone https://github.com/multimodal-art-projection/YuE /opt/YuE && cd /opt/YuE && git checkout 1116bea76032bee5668e5f097294d082fa0b84f0 && pip install --no-cache-dir .
+# Fail the build — not the job — if the env cannot import what the remote code
+# needs (catches a bad transformers resolution at image build time). No model
+# download: this only exercises the import chain.
+RUN python -c "import transformers, torch; assert transformers.__version__ == '4.57.6', transformers.__version__; from transformers import GenerationMixin, PretrainedConfig, PreTrainedModel, AutoProcessor, MusicgenForConditionalGeneration; from yue2 import YuE2Pipeline; print('env OK:', transformers.__version__, torch.__version__)"
 # MiniMax Music 3 isolated env: torch 2.7.1 + diffusers + transformers (new stack).
 RUN pip install --no-cache-dir uv \
     && uv venv -q --python 3.11 /opt/venvs/minimax \

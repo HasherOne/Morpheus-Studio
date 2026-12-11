@@ -268,8 +268,16 @@ def handler(job: dict) -> dict:
             fmt = "wav"
     except Exception as exc:
         import traceback
-        return {"error": f"{type(exc).__name__}: {exc}",
-                "trace": traceback.format_exc()[-2000:]}
+        # runpod drops `output` on FAILED jobs, so the innermost chained cause
+        # (e.g. the real missing module behind a lazy transformers re-export)
+        # must live inside the `error` string itself.
+        cause = exc
+        while cause.__cause__ is not None:
+            cause = cause.__cause__
+        err = f"{type(exc).__name__}: {exc}"
+        if cause is not exc:
+            err += f" <- {type(cause).__name__}: {cause}"
+        return {"error": err, "trace": traceback.format_exc()[-2000:]}
     return {"audio_b64": base64.b64encode(buf.getvalue()).decode("ascii"),
             "sample_rate": int(sr), "format": fmt, "engine": engine,
             "seconds": round(len(audio) / int(sr), 2)}
