@@ -12,8 +12,13 @@ RUN pip install --no-cache-dir runpod soundfile scipy "transformers==4.57.6" "hu
 RUN git clone https://github.com/multimodal-art-projection/YuE /opt/YuE && cd /opt/YuE && git checkout 1116bea76032bee5668e5f097294d082fa0b84f0 && pip install --no-cache-dir .
 # Fail the build — not the job — if the env cannot import what the remote code
 # needs (catches a bad transformers resolution at image build time). No model
-# download: this only exercises the import chain.
-RUN python -c "import transformers, torch; assert transformers.__version__ == '4.57.6', transformers.__version__; from transformers import GenerationMixin, PretrainedConfig, PreTrainedModel, AutoProcessor, MusicgenForConditionalGeneration; from yue2 import YuE2Pipeline; print('env OK:', transformers.__version__, torch.__version__)"
+# download: this only exercises the import chain. Split into steps so the
+# build log names the exact failure.
+RUN pip check \
+    && python -c "import transformers, torch, huggingface_hub; print('VERS transformers', transformers.__version__, '| torch', torch.__version__, '| hf-hub', huggingface_hub.__version__); assert transformers.__version__ == '4.57.6'" \
+    && python -c "print('[1/3] core transformers'); from transformers import GenerationMixin, PretrainedConfig, PreTrainedModel; print('    OK')" \
+    && python -c "print('[2/3] musicgen'); from transformers import AutoProcessor, MusicgenForConditionalGeneration; print('    OK')" \
+    && python -c "print('[3/3] yue2'); from yue2 import YuE2Pipeline; print('    OK')"
 # MiniMax Music 3 isolated env: torch 2.7.1 + diffusers + transformers (new stack).
 RUN pip install --no-cache-dir uv \
     && uv venv -q --python 3.11 /opt/venvs/minimax \
