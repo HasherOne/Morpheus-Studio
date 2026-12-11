@@ -27,7 +27,7 @@ import soundfile as sf
 
 Progress = Callable[[float, str], None]
 
-YUE_MODEL = os.environ.get("YUE_MODEL", "m-a-p/YuE2-7B")
+YUE_MODEL = os.environ.get("YUE_MODEL", "m-a-p/YuE2-3B")
 MINIMAX_MODEL = os.environ.get("MINIMAX_MODEL", "MiniMaxAI/MiniMax-Music3")
 MUSICGEN_MODEL = os.environ.get("MUSICGEN_MODEL", "facebook/musicgen-stereo-large")
 ACESTEP_HOME = os.environ.get("ACESTEP_HOME", "/runpod-volume/ACE-Step-1.5")

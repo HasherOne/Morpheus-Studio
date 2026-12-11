@@ -1,4 +1,4 @@
-"""RunPod Serverless worker for Morpheus Studio 窶・full precision, no quantization.
+"""RunPod Serverless worker for Morpheus Studio — full precision, no quantization.
 
 Deploy with ``Dockerfile.runpod`` on a RunPod Serverless endpoint with a big GPU
 (A100 80 GB / H100 recommended for the 7B+ models). The studio sends::
@@ -134,7 +134,7 @@ _YUE_STAGES = {"nar": (0.4, 0.4, "sintesi acustica"), "vae": (0.8, 0.15, "decodi
 def _render_yue(pipe, inp: dict, progress: Progress):
     def on_progress(stage: str, done: int, total: int) -> None:
         base, span, label = _YUE_STAGES.get(stage, (0.1, 0.3, stage))
-        progress(base + span * done / max(1, total), f"YuE2 ﾂｷ {label} {done}/{total}")
+        progress(base + span * done / max(1, total), f"YuE2 · {label} {done}/{total}")
 
     song = pipe(style=inp["prompt"], lyrics=inp.get("lyrics") or "", seed=int(inp["seed"]),
                 semantic_sampling=_semantic_budget(inp.get("duration")),
@@ -170,7 +170,9 @@ def _render_acestep(state, inp: dict, progress: Progress):
         inference_steps=35, guidance_scale=6.0, shift=3.0)
     cfg = GenerationConfig(batch_size=1, use_random_seed=False,
                            seeds=[int(inp["seed"])], audio_format="wav")
-    result = generate_music(dit, lm, params, cfg, save_dir="/tmp/runpod_out")
+    save_dir = "/tmp/runpod_out"
+    os.makedirs(save_dir, exist_ok=True)
+    result = generate_music(dit, lm, params, cfg, save_dir=save_dir)
     if not result.success or not result.audios:
         raise RuntimeError(result.error or result.status_message or "ACE-Step: nessun audio")
     data, sr = sf.read(result.audios[0]["path"], dtype="float32", always_2d=True)
@@ -242,7 +244,9 @@ def handler(job: dict) -> dict:
             sf.write(buf, audio, sr, format="WAV", subtype="PCM_24")
             fmt = "wav"
     except Exception as exc:
-        return {"error": f"{type(exc).__name__}: {exc}"}
+        import traceback
+        return {"error": f"{type(exc).__name__}: {exc}",
+                "trace": traceback.format_exc()[-2000:]}
     return {"audio_b64": base64.b64encode(buf.getvalue()).decode("ascii"),
             "sample_rate": int(sr), "format": fmt, "engine": engine,
             "seconds": round(len(audio) / int(sr), 2)}
