@@ -17,7 +17,7 @@ from ..core.jobs import Job, jobs
 from ..core.memory_manager import memory_manager
 from ..core.telemetry import telemetry
 from ..core.torch_utils import configure_ada_lovelace
-from ..engines import phonetic_ai, pipeline
+from ..engines import phonetic_ai, pipeline, runpod_client
 from ..music import lyricist, presets
 from ..music.synth import build_arrangement
 from ..services import mixdown, ollama, projects
@@ -301,14 +301,25 @@ def _engine_project(p: dict, req: GenerateRequest) -> dict:
 
 
 def _submit_ai_generation(p: dict, req: GenerateRequest) -> dict:
-    """Step 3: real engines -> VRAM purge -> Demucs -> timeline stems."""
+    """Step 3: real engines -> VRAM purge -> Demucs -> timeline stems.
+
+    With ``execution == "cloud"`` the render phase is delegated to a RunPod
+    Serverless endpoint (full-precision weights); Demucs still runs locally."""
     seed = req.seed if req.seed is not None else random.randint(0, 2 ** 31 - 1)
     engine_src = _engine_project(p, req)
     try:
         plan = pipeline.plan(req.engine, req.mode, engine_src, seed)
     except pipeline.PipelineError as exc:
         raise HTTPException(400, str(exc)) from exc
-    needed = [pipeline.ENGINE_NODES[req.engine]] + (["stem_splitter"] if req.separate_stems else [])
+    runpod_cfg = None
+    if req.execution == "cloud":
+        try:
+            runpod_cfg = runpod_client.RunPodConfig.resolve(req.runpod_endpoint_url,
+                                                            req.runpod_api_key)
+        except runpod_client.RunPodError as exc:
+            raise HTTPException(400, str(exc)) from exc
+    needed = ([] if runpod_cfg else [pipeline.ENGINE_NODES[req.engine]]) + (
+        ["stem_splitter"] if req.separate_stems else [])
     for name in needed:
         node = memory_manager.get(name)
         if not node.available:
@@ -332,7 +343,8 @@ def _submit_ai_generation(p: dict, req: GenerateRequest) -> dict:
             if phonetic_note:
                 update(0.03, phonetic_note)
         stems = await pipeline.produce(engine_plan, engine_src["settings"], out_dir, update,
-                                       req.separate_stems, save_mix, quality_gate=req.quality_gate)
+                                       req.separate_stems, save_mix, quality_gate=req.quality_gate,
+                                       runpod=runpod_cfg)
         memory_manager.set_stage("writing 24-bit stems")
         jobs.update(job, 0.93, "scrittura stem 24-bit nella timeline")
         await run_in_threadpool(projects.write_stems, p, stems, req.engine, take)
@@ -340,6 +352,7 @@ def _submit_ai_generation(p: dict, req: GenerateRequest) -> dict:
                  for n in needed + (["lyricist"] if phonetic_note.startswith("Fonetica Pro:") else [])}
         p.setdefault("renders", []).append({
             "take": take, "engine": req.engine, "mode": req.mode, "seed": seed,
+            "execution": req.execution,
             "separated": req.separate_stems, "planned_seconds": round(plan.seconds, 2),
             "seconds": round(len(next(iter(stems.values()))) / config.SAMPLE_RATE, 2),
             "vocals_from_lyricist": bool(plan.lyrics), "peak_vram_gb": peaks,

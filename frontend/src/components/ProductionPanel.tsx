@@ -1,6 +1,6 @@
-import { AlertTriangle, AudioWaveform, Drum, FileText, Loader2, Mic2, Scissors, ShieldCheck, Upload, Wand2 } from 'lucide-react'
+import { AlertTriangle, AudioWaveform, Cloud, Cpu, Drum, Eye, EyeOff, FileText, Loader2, Mic2, Scissors, ShieldCheck, Upload, Wand2 } from 'lucide-react'
 import clsx from 'clsx'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { useStudio, type Engine } from '../store/useStudio'
 
 type Mode = 'beat' | 'full'
@@ -16,8 +16,9 @@ const ENGINES: { id: Engine; node: string; label: string; desc: string; modes: M
 const JOB_LABELS: Record<string, string> = { generate: 'Generazione', lyrics: 'AI Lyricist', lyricist_pull: 'Download modello' }
 
 export function ProductionPanel() {
-  const { engineChoice, setEngineChoice, mode, setMode, separateStems, setSeparateStems, qualityGate, setQualityGate, seedInput, setSeedInput, generate, activeJob, importFile, project, nodes } =
+  const { engineChoice, setEngineChoice, mode, setMode, separateStems, setSeparateStems, qualityGate, setQualityGate, seedInput, setSeedInput, execution, setExecution, runpod, setRunpod, generate, activeJob, importFile, project, nodes } =
     useStudio()
+  const [showKey, setShowKey] = useState(false)
   const nodeOf = (name: string) => nodes.find((n) => n.name === name)
   const usable = (e: (typeof ENGINES)[number]) => nodeOf(e.node)?.available !== false
   const demucs = nodeOf('stem_splitter')
@@ -101,6 +102,71 @@ export function ProductionPanel() {
             })}
           </div>
         </div>
+
+        {engineChoice !== 'test_synth' && (
+          <div>
+            <span className="panel-title">Esecuzione</span>
+            <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+              {([
+                ['local', 'Locale (GPU)', <Cpu key="c" size={13} />],
+                ['cloud', 'Cloud (RunPod)', <Cloud key="cl" size={13} />],
+              ] as const).map(([v, label, icon]) => (
+                <button
+                  key={v}
+                  onClick={() => setExecution(v)}
+                  className={clsx(
+                    'flex items-center justify-center gap-1.5 rounded-lg border py-1.5 text-[11px] font-semibold transition',
+                    execution === v ? 'border-cyber/60 bg-cyber/15 text-white' : 'border-edge bg-abyss text-mist hover:text-white',
+                  )}
+                >
+                  {icon}
+                  {label}
+                </button>
+              ))}
+            </div>
+            {execution === 'cloud' && (
+              <div className="mt-2 space-y-1.5 rounded-lg border border-edge bg-abyss p-2.5">
+                <label className="block text-[10px] font-semibold text-mist">
+                  RunPod Endpoint URL
+                  <input
+                    type="text"
+                    value={runpod.url}
+                    onChange={(e) => setRunpod({ url: e.target.value })}
+                    placeholder="https://api.runpod.ai/v2/<endpoint_id>"
+                    spellCheck={false}
+                    className="mt-0.5 w-full rounded border border-edge bg-panel2 px-2 py-1 font-mono text-[10.5px] text-slate-200 outline-none placeholder:text-mist/50 focus:border-cyber/50"
+                  />
+                </label>
+                <label className="block text-[10px] font-semibold text-mist">
+                  RunPod API Key
+                  <span className="mt-0.5 flex items-center gap-1 rounded border border-edge bg-panel2 px-2 py-1 focus-within:border-cyber/50">
+                    <input
+                      type={showKey ? 'text' : 'password'}
+                      value={runpod.key}
+                      onChange={(e) => setRunpod({ key: e.target.value })}
+                      placeholder="••••••••"
+                      spellCheck={false}
+                      autoComplete="off"
+                      className="min-w-0 flex-1 bg-transparent font-mono text-[10.5px] text-slate-200 outline-none placeholder:text-mist/50"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowKey(!showKey)}
+                      className="shrink-0 text-mist transition hover:text-white"
+                      title={showKey ? 'Nascondi API key' : 'Mostra API key'}
+                    >
+                      {showKey ? <EyeOff size={12} /> : <Eye size={12} />}
+                    </button>
+                  </span>
+                </label>
+                <div className="text-[9.5px] leading-snug text-mist">
+                  Generazione su GPU cloud a piena precisione (YuE-7B / MiniMax Music 3 BF16).
+                  La separazione Demucs resta in locale.
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {vocalEngine && (
           <div

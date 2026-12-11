@@ -45,3 +45,11 @@ YUE_MODEL = os.environ.get("MORPHEUS_YUE_MODEL", "m-a-p/YuE2-3B")
 YUE_QUANT = os.environ.get("MORPHEUS_YUE_QUANT", "fp8")
 MINIMAX_DIR = Path(os.environ.get("MORPHEUS_MINIMAX_DIR", ENGINES_DIR / "minimax" / "model_fp8"))
 MINIMAX_MODEL = os.environ.get("MORPHEUS_MINIMAX_MODEL", "MiniMaxAI/MiniMax-Music3 (FP8 locale)")
+
+# Cloud execution (optional): RunPod Serverless endpoint running the
+# full-precision worker in deploy/. Empty = feature not configured; the
+# credentials typed in the Production panel take precedence over these.
+RUNPOD_ENDPOINT_URL = os.environ.get("RUNPOD_ENDPOINT_URL", "").strip()
+RUNPOD_API_KEY = os.environ.get("RUNPOD_API_KEY", "").strip()
+RUNPOD_TIMEOUT_S = float(os.environ.get("RUNPOD_TIMEOUT_S", "2400"))
+RUNPOD_POLL_S = float(os.environ.get("RUNPOD_POLL_S", "5"))

@@ -73,6 +73,9 @@ export const api = {
       phonetic_ai?: boolean
       quality_gate?: boolean
       lyricist_model?: string | null
+      execution?: 'local' | 'cloud'
+      runpod_endpoint_url?: string
+      runpod_api_key?: string
     },
   ) =>
     req<Job>(`/api/projects/${id}/generate`, { method: 'POST', body: json(body) }),

@@ -46,6 +46,11 @@ class GenerateRequest(BaseModel):
     # "Controllo Qualità Voce": faster-whisper checks every sung block
     quality_gate: bool = False
     lyricist_model: str | None = Field(None, max_length=120)
+    # "Cloud (RunPod)": generation on a remote serverless endpoint at full precision;
+    # credentials from the request, RUNPOD_ENDPOINT_URL/RUNPOD_API_KEY env as fallback
+    execution: Literal["local", "cloud"] = "local"
+    runpod_endpoint_url: str | None = Field(None, max_length=300)
+    runpod_api_key: str | None = Field(None, max_length=300)
 
 
 class ChannelState(BaseModel):

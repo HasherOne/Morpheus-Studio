@@ -20,6 +20,8 @@ import type {
 
 export type BottomTab = 'mixer' | 'lyrics' | 'nodes'
 export type Engine = 'test_synth' | 'musicgen' | 'ace_step' | 'yue' | 'minimax'
+export type Execution = 'local' | 'cloud'
+export interface RunPodCreds { url: string; key: string }
 
 interface Toast {
   id: number
@@ -52,6 +54,8 @@ interface StudioState {
   separateStems: boolean
   qualityGate: boolean
   seedInput: string
+  execution: Execution
+  runpod: RunPodCreds
   activeJob: Job | null
   probeResult: Record<string, unknown> | null
 
@@ -72,6 +76,8 @@ interface StudioState {
   setSeparateStems: (v: boolean) => void
   setQualityGate: (v: boolean) => void
   setSeedInput: (v: string) => void
+  setExecution: (v: Execution) => void
+  setRunpod: (patch: Partial<RunPodCreds>) => void
 
   openProject: (id: string) => Promise<void>
   newProject: (name?: string) => Promise<Project>
@@ -275,6 +281,8 @@ export const useStudio = create<StudioState>((set, get) => {
     separateStems: true,
     qualityGate: false,
     seedInput: '',
+    execution: 'local',
+    runpod: { url: '', key: '' },
     activeJob: null,
     probeResult: null,
     bottomTab: 'mixer',
@@ -292,6 +300,14 @@ export const useStudio = create<StudioState>((set, get) => {
       try {
         const saved = JSON.parse(localStorage.getItem('morpheus:lyricOpts') ?? 'null')
         if (saved) set({ lyricOpts: { ...get().lyricOpts, ...saved } })
+      } catch {
+        /* ignore */
+      }
+      try {
+        const savedRunpod = JSON.parse(localStorage.getItem('morpheus:runpod') ?? 'null')
+        if (savedRunpod) set({ runpod: { ...get().runpod, ...savedRunpod } })
+        const savedExec = localStorage.getItem('morpheus:execution')
+        if (savedExec === 'local' || savedExec === 'cloud') set({ execution: savedExec })
       } catch {
         /* ignore */
       }
@@ -345,6 +361,15 @@ export const useStudio = create<StudioState>((set, get) => {
     setSeparateStems: (separateStems) => set({ separateStems }),
     setQualityGate: (qualityGate: boolean) => set({ qualityGate }),
     setSeedInput: (seedInput: string) => set({ seedInput }),
+    setExecution: (execution: Execution) => {
+      set({ execution })
+      localStorage.setItem('morpheus:execution', execution)
+    },
+    setRunpod: (patch) => {
+      const runpod = { ...get().runpod, ...patch }
+      set({ runpod })
+      localStorage.setItem('morpheus:runpod', JSON.stringify(runpod))
+    },
 
     openProject: async (id) => {
       const p = await api.project(id)
@@ -380,7 +405,7 @@ export const useStudio = create<StudioState>((set, get) => {
       if (!p) p = await get().newProject()
       try {
         get().pause()
-        const { engineChoice, mode, separateStems, qualityGate, seedInput, settings, lyricOpts } = get()
+        const { engineChoice, mode, separateStems, qualityGate, seedInput, settings, lyricOpts, execution, runpod } = get()
         const vocal = mode === 'full' && engineChoice !== 'test_synth'
         const sections = get().project?.lyrics.sections ?? []
         const job = await api.generate(p.id, {
@@ -390,6 +415,11 @@ export const useStudio = create<StudioState>((set, get) => {
           quality_gate: qualityGate,
           seed: seedInput.trim() ? Number(seedInput) : undefined,
           settings,
+          execution,
+          ...(execution === 'cloud' && {
+            runpod_endpoint_url: runpod.url.trim(),
+            runpod_api_key: runpod.key.trim(),
+          }),
           ...(vocal && {
             lyrics: sections.map(({ name, type, text, flow }) => ({ name, type, text, flow: flow ?? '' })),
             language: lyricOpts.language,

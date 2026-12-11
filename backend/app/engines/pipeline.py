@@ -5,6 +5,7 @@ engine node (MusicGen / ACE-Step / YuE2) -> release + VRAM purge -> Demucs node
 the generator is fully unloaded before Demucs is even loaded."""
 from __future__ import annotations
 
+import asyncio
 import gc
 import re
 import unicodedata
@@ -21,7 +22,7 @@ from starlette.concurrency import run_in_threadpool
 
 from ..config import SAMPLE_RATE
 from ..core.memory_manager import memory_manager
-from . import prompts, stitch
+from . import prompts, runpod_client, stitch
 
 Update = Callable[[float, str], None]
 
@@ -87,6 +88,13 @@ def worker_request(p: Plan, settings: dict[str, Any], out_dir: str,
     return {"caption": p.caption, "lyrics": p.lyrics, "language": p.language,
             "bpm": settings["bpm"], "key": settings["key"], "duration": round(p.seconds, 2),
             "seed": p.seed if seed is None else seed, "out_dir": out_dir}
+
+
+def runpod_request(p: Plan, settings: dict[str, Any], seed: int | None = None) -> dict[str, Any]:
+    """JSON payload for the RunPod worker (``deploy/runpod_handler.py``)."""
+    return {"prompt": p.caption, "lyrics": p.lyrics, "language": p.language,
+            "bpm": settings["bpm"], "key": settings["key"], "duration": round(p.seconds, 2),
+            "seed": p.seed if seed is None else seed, "mode": p.mode, "engine": p.engine}
 
 
 def to_timeline(audio: np.ndarray, sr: int) -> np.ndarray:
@@ -194,12 +202,34 @@ def _quality_checked(node: Any, p: Plan, settings: dict[str, Any], out_dir: str,
     return retry, retry_sr
 
 
+class _CloudEngine:
+    """Sync adapter: lets the Quality Gate retry a RunPod job like a local worker node."""
+
+    def __init__(self, cfg: runpod_client.RunPodConfig, p: Plan,
+                 settings: dict[str, Any], out_dir: str) -> None:
+        self.cfg, self.p, self.settings, self.out_dir = cfg, p, settings, out_dir
+
+    def generate(self, request: dict[str, Any], prog: Update) -> tuple[np.ndarray, int]:
+        payload = runpod_request(self.p, self.settings, seed=request["seed"])
+        return asyncio.run(runpod_client.generate_audio(self.cfg, payload, self.out_dir, prog))
+
+
 async def generate_mix(p: Plan, settings: dict[str, Any], out_dir: str,
-                       update: Update, quality_gate: bool = False) -> tuple[np.ndarray, int]:
-    """GPU phase 1: run the selected engine; the node is released on exit."""
+                       update: Update, quality_gate: bool = False,
+                       runpod: runpod_client.RunPodConfig | None = None) -> tuple[np.ndarray, int]:
+    """GPU phase 1: local engine node, or the RunPod endpoint when ``runpod`` is set."""
+    prog = _scaled(update, 0.05, 0.58)
+    if runpod is not None:
+        update(0.03, "invio job a RunPod")
+        audio, sr = await runpod_client.generate_audio(
+            runpod, runpod_request(p, settings), out_dir, prog)
+        if quality_gate:
+            cloud = _CloudEngine(runpod, p, settings, out_dir)
+            audio, sr = await run_in_threadpool(_quality_checked, cloud, p, settings, out_dir,
+                                                audio, sr, prog, update)
+        return (stitch.fade_out(audio, sr) if p.lyrics else audio), sr
     node_name = ENGINE_NODES[p.engine]
     update(0.03, f"risveglio nodo {node_name}")
-    prog = _scaled(update, 0.05, 0.58)
     async with memory_manager.activate(node_name) as node:
         if p.engine == "musicgen":
             return await run_in_threadpool(node.generate, p.caption, p.seconds, p.seed, prog)
@@ -222,9 +252,10 @@ async def split_stems(audio: np.ndarray, sr: int, update: Update) -> dict[str, n
 
 async def produce(p: Plan, settings: dict[str, Any], out_dir: str, update: Update,
                   separate: bool, save_mix: Callable[[np.ndarray], Awaitable[None]],
-                  quality_gate: bool = False) -> dict[str, np.ndarray]:
+                  quality_gate: bool = False,
+                  runpod: runpod_client.RunPodConfig | None = None) -> dict[str, np.ndarray]:
     """Full chain; the raw mix is saved before separation so it is never lost."""
-    audio, sr = await generate_mix(p, settings, out_dir, update, quality_gate)
+    audio, sr = await generate_mix(p, settings, out_dir, update, quality_gate, runpod)
     mix = to_timeline(audio, sr)
     await save_mix(mix)
     if not separate:
