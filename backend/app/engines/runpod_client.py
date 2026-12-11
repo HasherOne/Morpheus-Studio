@@ -169,7 +169,13 @@ async def generate_audio(cfg: RunPodConfig, payload: dict[str, Any], out_dir: st
         url = _audio_url(output)
         wav = await _download(client, url) if url else _decode_audio(output)
         if not wav:
-            raise RunPodError("RunPod: output senza audio (atteso audio_b64 o audio_url)")
+            if isinstance(output, dict):
+                desc = "{" + ", ".join(f"{k}={len(str(v))}B" for k, v in output.items()) + "}"
+            elif isinstance(output, str):
+                desc = f"str[{len(output)}] {output[:120]!r}"
+            else:
+                desc = repr(output)[:200]
+            raise RunPodError(f"RunPod: output senza audio (output={desc})")
     finally:
         if own:
             await client.aclose()

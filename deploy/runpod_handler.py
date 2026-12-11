@@ -46,6 +46,10 @@ ACESTEP_PYTHON = os.environ.get("ACESTEP_PYTHON",
 YUE_TOKENS_PER_S, YUE_TAIL_S, YUE_MAX_TOKENS = 25, 6.0, 20000
 YUE_SAMPLING = {"temperature": 0.95, "top_p": 0.92, "repetition_penalty": 1.12}
 MINIMAX_MAX_S, MUSICGEN_WINDOW_S, MUSICGEN_CONTEXT_S, MUSICGEN_FRAME_RATE = 300.0, 30.0, 10.0, 50
+# RunPod drops oversized job outputs (~10 MB): past this size the audio goes to
+# the endpoint's S3 bucket (audio_url) or, without bucket credentials, to a
+# compact OGG Vorbis fallback instead of inline base64.
+MAX_INLINE_B64 = 8_000_000
 
 _state: dict[str, Any] = {}
 
@@ -245,6 +249,18 @@ def _stereo(audio: np.ndarray) -> np.ndarray:
     return np.ascontiguousarray(x[:, :2])
 
 
+def _bucket_url(data: bytes, fmt: str, job: dict) -> str | None:
+    """Upload the rendered file to the endpoint's S3-compatible bucket and get
+    a presigned download URL. Requires BUCKET_ENDPOINT_URL / BUCKET_ACCESS_KEY_ID /
+    BUCKET_SECRET_ACCESS_KEY configured on the endpoint; returns None otherwise."""
+    try:
+        from runpod.serverless.utils import rp_upload
+        name = f"morpheus_{job.get('id', 'job')}.{fmt}"
+        return rp_upload.upload_file_to_bucket(name, data)
+    except Exception:
+        return None
+
+
 # ------------------------------------------------------------------ handler
 def handler(job: dict) -> dict:
     inp = job.get("input") or {}
@@ -266,6 +282,21 @@ def handler(job: dict) -> dict:
             buf = io.BytesIO()
             sf.write(buf, audio, sr, format="WAV", subtype="PCM_24")
             fmt = "wav"
+        b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+        if len(b64) > MAX_INLINE_B64:
+            url = _bucket_url(buf.getvalue(), fmt, job)
+            if url:
+                return {"audio_url": url, "sample_rate": int(sr), "format": fmt,
+                        "engine": engine, "seconds": round(len(audio) / int(sr), 2)}
+            # No bucket credentials: lossy but ~10x smaller transport codec.
+            buf = io.BytesIO()
+            sf.write(buf, audio, sr, format="OGG", subtype="VORBIS")
+            fmt = "ogg"
+            b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+            if len(b64) > MAX_INLINE_B64:
+                return {"error": f"audio troppo grande per l'output RunPod "
+                                 f"({len(b64) // 10**6} MB base64) — configura il "
+                                 "bucket S3 dell'endpoint (BUCKET_*) o riduci la durata"}
     except Exception as exc:
         import traceback
         # runpod drops `output` on FAILED jobs, so the innermost chained cause
@@ -278,7 +309,7 @@ def handler(job: dict) -> dict:
         if cause is not exc:
             err += f" <- {type(cause).__name__}: {cause}"
         return {"error": err, "trace": traceback.format_exc()[-2000:]}
-    return {"audio_b64": base64.b64encode(buf.getvalue()).decode("ascii"),
+    return {"audio_b64": b64,
             "sample_rate": int(sr), "format": fmt, "engine": engine,
             "seconds": round(len(audio) / int(sr), 2)}
 
