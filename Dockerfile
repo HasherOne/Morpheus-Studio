@@ -10,15 +10,20 @@ RUN pip install --no-cache-dir torch==2.10.0 --index-url https://download.pytorc
 # install_engines.bat, and handler.py runs it as a subprocess.
 RUN pip install --no-cache-dir runpod soundfile scipy "transformers==4.57.6" "huggingface-hub==0.36.2" "accelerate>=1.0,<2" einops omegaconf sentencepiece protobuf
 RUN git clone https://github.com/multimodal-art-projection/YuE /opt/YuE && cd /opt/YuE && git checkout 1116bea76032bee5668e5f097294d082fa0b84f0 && pip install --no-cache-dir .
+# torchvision/torchaudio ship in the base image compiled for torch 2.8 and are
+# broken (and unused) once torch is upgraded — remove them before pip check.
+RUN pip uninstall -y torchvision torchaudio || true
 # Fail the build — not the job — if the env cannot import what the remote code
 # needs (catches a bad transformers resolution at image build time). No model
-# download: this only exercises the import chain. Split into steps so the
-# build log names the exact failure.
-RUN pip check \
-    && python -c "import transformers, torch, huggingface_hub; print('VERS transformers', transformers.__version__, '| torch', torch.__version__, '| hf-hub', huggingface_hub.__version__); assert transformers.__version__ == '4.57.6'" \
-    && python -c "print('[1/3] core transformers'); from transformers import GenerationMixin, PretrainedConfig, PreTrainedModel; print('    OK')" \
-    && python -c "print('[2/3] musicgen'); from transformers import AutoProcessor, MusicgenForConditionalGeneration; print('    OK')" \
-    && python -c "print('[3/3] yue2'); from yue2 import YuE2Pipeline; print('    OK')"
+# download: this only exercises the import chain. set -x echoes each step so
+# the build log names the exact failure.
+RUN set -ex \
+    && pip check \
+    && python -c "import transformers, torch, huggingface_hub; print('VERS transformers', transformers.__version__, '| torch', torch.__version__, '| hf-hub', huggingface_hub.__version__)" \
+    && python -c "import transformers; assert transformers.__version__ == '4.57.6', transformers.__version__; print('OK assert')" \
+    && python -c "from transformers import GenerationMixin, PretrainedConfig, PreTrainedModel; print('OK core')" \
+    && python -c "from transformers import AutoProcessor, MusicgenForConditionalGeneration; print('OK musicgen')" \
+    && python -c "from yue2 import YuE2Pipeline; print('OK yue2')"
 # MiniMax Music 3 isolated env: torch 2.7.1 + diffusers + transformers (new stack).
 RUN pip install --no-cache-dir uv \
     && uv venv -q --python 3.11 /opt/venvs/minimax \
