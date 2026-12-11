@@ -12,14 +12,21 @@ ENV PYTHONUNBUFFERED=1 \
     RUNPOD_ENGINE=yue
 
 # Serverless SDK + audio stack (soundfile bundles libsndfile: WAV/FLAC/OGG).
-RUN pip install --no-cache-dir runpod "soundfile>=0.12" "numpy<2.3" "scipy>=1.13"
+RUN pip install --no-cache-dir runpod "soundfile>=0.12" "scipy>=1.13"
 
-# YuE2 inference stack (BF16; the engine is chosen per-request via payload.engine).
-# Pinned to the same commit as install_engines.bat. ACE-Step needs its repo
-# (github.com/ace-step/ACE-Step-1.5) cloned at $ACESTEP_HOME on a network volume;
-# MiniMax Music 3 weights land on the volume too (MINIMAX_MODEL env).
-RUN pip install --no-cache-dir "transformers>=4.57,<6" "accelerate>=1.0" "diffusers>=0.40" \
-    && pip install --no-cache-dir "yue2 @ git+https://github.com/multimodal-art-projection/YuE@1116bea76032bee5668e5f097294d082fa0b84f0"
+# torch 2.10.0 cu128 — YuE2's pinned torch, same wheel index as install_engines.bat.
+RUN pip install --no-cache-dir torch==2.10.0 --index-url https://download.pytorch.org/whl/cu128
+
+# Engines. YuE2 (package yue2-infer) is pinned to the same commit as the local
+# install and pins transformers==4.57.6 itself — transformers 5.x breaks the
+# engines' remote code ("Could not import module 'PreTrainedModel'"), so the
+# whole image stays on the 4.x series.
+# ACE-Step needs its repo (github.com/ace-step/ACE-Step-1.5) cloned at
+# $ACESTEP_HOME on a network volume; MiniMax Music 3 weights land there too
+# (MINIMAX_MODEL env).
+RUN pip install --no-cache-dir \
+    "yue2-infer @ git+https://github.com/multimodal-art-projection/YuE@1116bea76032bee5668e5f097294d082fa0b84f0" \
+    "diffusers>=0.40" "transformers==4.57.6" "huggingface-hub==0.36.2" "accelerate>=1.0,<2"
 
 COPY runpod_handler.py /app/runpod_handler.py
 WORKDIR /app
