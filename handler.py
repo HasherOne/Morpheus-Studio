@@ -1,4 +1,4 @@
-"""RunPod Serverless worker for Morpheus Studio — full precision, no quantization.
+"""RunPod Serverless worker for Morpheus Studio 窶・full precision, no quantization.
 
 Deploy with ``Dockerfile.runpod`` on a RunPod Serverless endpoint with a big GPU
 (A100 80 GB / H100 recommended for the 7B+ models). The studio sends::
@@ -27,7 +27,7 @@ import soundfile as sf
 
 Progress = Callable[[float, str], None]
 
-YUE_MODEL = os.environ.get("YUE_MODEL", "m-a-p/YuE2-7B")
+YUE_MODEL = os.environ.get("YUE_MODEL", "m-a-p/YuE2-3B")
 MINIMAX_MODEL = os.environ.get("MINIMAX_MODEL", "MiniMaxAI/MiniMax-Music3")
 MUSICGEN_MODEL = os.environ.get("MUSICGEN_MODEL", "facebook/musicgen-stereo-large")
 ACESTEP_HOME = os.environ.get("ACESTEP_HOME", "/runpod-volume/ACE-Step-1.5")
@@ -134,7 +134,7 @@ _YUE_STAGES = {"nar": (0.4, 0.4, "sintesi acustica"), "vae": (0.8, 0.15, "decodi
 def _render_yue(pipe, inp: dict, progress: Progress):
     def on_progress(stage: str, done: int, total: int) -> None:
         base, span, label = _YUE_STAGES.get(stage, (0.1, 0.3, stage))
-        progress(base + span * done / max(1, total), f"YuE2 · {label} {done}/{total}")
+        progress(base + span * done / max(1, total), f"YuE2 ﾂｷ {label} {done}/{total}")
 
     song = pipe(style=inp["prompt"], lyrics=inp.get("lyrics") or "", seed=int(inp["seed"]),
                 semantic_sampling=_semantic_budget(inp.get("duration")),
