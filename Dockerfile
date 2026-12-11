@@ -3,11 +3,18 @@ ENV PYTHONUNBUFFERED=1 HF_HOME=/runpod-volume/hf RUNPOD_ENGINE=yue
 RUN apt-get update && apt-get install -y --no-install-recommends git ffmpeg libsndfile1 && rm -rf /var/lib/apt/lists/*
 # torch 2.10.0 cu128 — YuE2's pinned torch, same wheel index as install_engines.bat.
 RUN pip install --no-cache-dir torch==2.10.0 --index-url https://download.pytorch.org/whl/cu128
-# transformers 4.57.6 — the 5.x series removed GenerationMixin / changed the
-# cache internals used by the models' remote code ("Could not import module
-# 'PreTrainedModel'"), so the whole image stays on the 4.x line.
-RUN pip install --no-cache-dir runpod soundfile scipy "transformers==4.57.6" "huggingface-hub==0.36.2" "accelerate>=1.0,<2" "diffusers>=0.40" einops omegaconf sentencepiece protobuf
+# transformers 4.57.6 + huggingface-hub 0.36.2 — YuE2's pins. diffusers is NOT
+# installed here on purpose: it needs huggingface-hub>=1.32 while transformers
+# 4.x requires <1.0 — irreconcilable in one env (the failed build). MiniMax
+# lives in its own interpreter below, like the per-engine venvs of
+# install_engines.bat, and handler.py runs it as a subprocess.
+RUN pip install --no-cache-dir runpod soundfile scipy "transformers==4.57.6" "huggingface-hub==0.36.2" "accelerate>=1.0,<2" einops omegaconf sentencepiece protobuf
 RUN git clone https://github.com/multimodal-art-projection/YuE /opt/YuE && cd /opt/YuE && git checkout 1116bea76032bee5668e5f097294d082fa0b84f0 && pip install --no-cache-dir .
+# MiniMax Music 3 isolated env: torch 2.7.1 + diffusers + transformers (new stack).
+RUN pip install --no-cache-dir uv \
+    && uv venv -q --python 3.11 /opt/venvs/minimax \
+    && uv pip install -q --python /opt/venvs/minimax/bin/python torch==2.7.1 --index-url https://download.pytorch.org/whl/cu128 \
+    && uv pip install -q --python /opt/venvs/minimax/bin/python "diffusers>=0.40" transformers accelerate soundfile "numpy<2.3"
 COPY handler.py /app/handler.py
 WORKDIR /app
 CMD ["python", "-u", "handler.py"]

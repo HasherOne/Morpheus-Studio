@@ -1,7 +1,7 @@
 """RunPod Serverless worker for Morpheus Studio — full precision, no quantization.
 
-Deploy with ``Dockerfile.runpod`` on a RunPod Serverless endpoint with a big GPU
-(A100 80 GB / H100 recommended for the 7B+ models). The studio sends::
+Deploy with the root ``Dockerfile`` on a RunPod Serverless endpoint with a big
+GPU (A100 80 GB / H100 recommended for the 7B+ models). The studio sends::
 
     {"input": {"prompt": "<style caption>", "lyrics": "<tagged lyrics>",
                "duration": <seconds>, "bpm": 140, "key": "F# Minor",
@@ -12,14 +12,19 @@ and gets back ``{"audio_b64": "<flac|wav>", "sample_rate": ..., "format": ...}``
 FLAC is lossless and ~40 % smaller than WAV over the wire; for very long songs
 swap it for a presigned URL: the studio client also accepts ``{"audio_url": ...}``.
 
-Weights stay resident between jobs (the pod keeps a warm worker alive).
+yue and musicgen run in-process (transformers 4.57.6 stack, warm model cache).
+minimax and ace_step have incompatible pins (diffusers wants huggingface-hub>=1.32,
+transformers 4.57.6 wants <1.0), so they run in their own interpreter — the same
+isolation install_engines.bat uses locally — via the runner strings below.
 """
 from __future__ import annotations
 
 import base64
 import io
+import json
 import os
-import sys
+import subprocess
+import tempfile
 from typing import Any, Callable
 
 import numpy as np
@@ -33,6 +38,9 @@ MUSICGEN_MODEL = os.environ.get("MUSICGEN_MODEL", "facebook/musicgen-stereo-larg
 ACESTEP_HOME = os.environ.get("ACESTEP_HOME", "/runpod-volume/ACE-Step-1.5")
 ACESTEP_DIT = os.environ.get("ACESTEP_DIT", "acestep-v15-base")
 ACESTEP_LM = os.environ.get("ACESTEP_LM", "acestep-5Hz-lm-1.7B")
+MINIMAX_PYTHON = os.environ.get("MINIMAX_PYTHON", "/opt/venvs/minimax/bin/python")
+ACESTEP_PYTHON = os.environ.get("ACESTEP_PYTHON",
+                               os.path.join(ACESTEP_HOME, ".venv", "bin", "python"))
 
 # YuE2 semantic codec: ~25 audio tokens per second of audio.
 YUE_TOKENS_PER_S, YUE_TAIL_S, YUE_MAX_TOKENS = 25, 6.0, 20000
@@ -67,45 +75,6 @@ def _load_yue():
                                         low_vram=False, progress=True)
 
 
-def _load_minimax():
-    import torch
-    from diffusers import ComponentsManager, ModularPipeline
-
-    manager = ComponentsManager()
-    manager.enable_auto_cpu_offload(device="cuda")
-    pipe = ModularPipeline.from_pretrained(MINIMAX_MODEL, components_manager=manager)
-    pipe.load_components(dtype=torch.bfloat16, low_cpu_mem_usage=True)  # no quantization_config
-    return pipe
-
-
-def _load_acestep():
-    import torch
-
-    os.chdir(ACESTEP_HOME)
-    sys.path.insert(0, ACESTEP_HOME)
-    from acestep.handler import AceStepHandler
-    from acestep.llm_inference import LLMHandler
-    from acestep.model_downloader import ensure_lm_model
-
-    dit = AceStepHandler()
-    msg, ok = dit.initialize_service(project_root=ACESTEP_HOME, config_path=ACESTEP_DIT,
-                                     device="cuda", offload_to_cpu=False,
-                                     offload_dit_to_cpu=False, quantization=None,
-                                     compile_model=False)
-    if not ok:
-        raise RuntimeError(f"ACE-Step DiT: {msg}")
-    ckpt = os.path.join(ACESTEP_HOME, "checkpoints")
-    ok, msg = ensure_lm_model(ACESTEP_LM, checkpoints_dir=ckpt)
-    if not ok:
-        raise RuntimeError(f"ACE-Step LM: {msg}")
-    lm = LLMHandler()
-    msg, ok = lm.initialize(checkpoint_dir=ckpt, lm_model_path=ACESTEP_LM, backend="pt",
-                            device="cuda", offload_to_cpu=False, dtype=torch.bfloat16)
-    if not ok:
-        raise RuntimeError(f"ACE-Step LM: {msg}")
-    return dit, lm
-
-
 def _load_musicgen():
     import torch
     from transformers import AutoProcessor, MusicgenForConditionalGeneration
@@ -116,8 +85,7 @@ def _load_musicgen():
     return processor, model, int(model.config.audio_encoder.sampling_rate)
 
 
-_LOADERS = {"yue": _load_yue, "minimax": _load_minimax,
-            "ace_step": _load_acestep, "musicgen": _load_musicgen}
+_LOADERS = {"yue": _load_yue, "musicgen": _load_musicgen}
 
 
 # ------------------------------------------------------------------ renderers
@@ -140,43 +108,6 @@ def _render_yue(pipe, inp: dict, progress: Progress):
                 semantic_sampling=_semantic_budget(inp.get("duration")),
                 on_progress=on_progress)
     return np.asarray(song.audio, dtype=np.float32), int(song.sample_rate)
-
-
-def _render_minimax(pipe, inp: dict, progress: Progress):
-    import torch
-
-    duration = min(float(inp.get("duration") or 120.0), MINIMAX_MAX_S)
-    generator = torch.Generator("cuda").manual_seed(int(inp["seed"]))
-    out = pipe(prompt=inp["prompt"], lyrics=inp.get("lyrics") or "",
-               audio_duration=duration, generator=generator,
-               guidance_scale=7.5, num_inference_steps=50, output="audios")
-    raw = out[0] if isinstance(out, (list, tuple)) else out
-    if hasattr(raw, "detach"):
-        raw = raw.detach().cpu().float().numpy()
-    return np.asarray(raw, dtype=np.float32), int(getattr(pipe, "sampling_rate", 44100))
-
-
-def _render_acestep(state, inp: dict, progress: Progress):
-    from acestep.inference import GenerationConfig, GenerationParams, generate_music
-
-    dit, lm = state
-    instrumental = not inp.get("lyrics")
-    params = GenerationParams(
-        caption=inp["prompt"], lyrics=inp.get("lyrics") or "[Instrumental]",
-        instrumental=instrumental, bpm=int(inp.get("bpm", 140)),
-        keyscale=inp.get("key", "C Minor"), timesignature="4",
-        duration=float(inp.get("duration") or 120), seed=int(inp["seed"]),
-        vocal_language=inp.get("language", "it") if not instrumental else "unknown",
-        inference_steps=35, guidance_scale=6.0, shift=3.0)
-    cfg = GenerationConfig(batch_size=1, use_random_seed=False,
-                           seeds=[int(inp["seed"])], audio_format="wav")
-    save_dir = "/tmp/runpod_out"
-    os.makedirs(save_dir, exist_ok=True)
-    result = generate_music(dit, lm, params, cfg, save_dir=save_dir)
-    if not result.success or not result.audios:
-        raise RuntimeError(result.error or result.status_message or "ACE-Step: nessun audio")
-    data, sr = sf.read(result.audios[0]["path"], dtype="float32", always_2d=True)
-    return data, int(sr)
 
 
 def _render_musicgen(state, inp: dict, progress: Progress):
@@ -211,8 +142,97 @@ def _render_musicgen(state, inp: dict, progress: Progress):
     return np.concatenate(chunks, axis=-1)[:, : int(seconds * sr)], sr
 
 
-_RENDERERS = {"yue": _render_yue, "minimax": _render_minimax,
-              "ace_step": _render_acestep, "musicgen": _render_musicgen}
+_RENDERERS = {"yue": _render_yue, "musicgen": _render_musicgen}
+
+
+# ------------------------------------------------- isolated engines (own venv)
+# Each runner writes a ``song.wav`` inside the work dir passed as argv[2].
+_MINIMAX_RUNNER = """
+import json, os, sys
+import numpy as np
+import soundfile as sf
+import torch
+from diffusers import ComponentsManager, ModularPipeline
+
+inp, out_dir = json.loads(sys.argv[1]), sys.argv[2]
+os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+manager = ComponentsManager()
+manager.enable_auto_cpu_offload(device="cuda")
+pipe = ModularPipeline.from_pretrained(os.environ["MINIMAX_MODEL"], components_manager=manager)
+pipe.load_components(dtype=torch.bfloat16, low_cpu_mem_usage=True)  # no quantization_config
+generator = torch.Generator("cuda").manual_seed(int(inp["seed"]))
+out = pipe(prompt=inp["prompt"], lyrics=inp.get("lyrics") or "",
+           audio_duration=min(float(inp.get("duration") or 120), 300.0),
+           generator=generator, guidance_scale=7.5, num_inference_steps=50, output="audios")
+raw = out[0] if isinstance(out, (list, tuple)) else out
+if hasattr(raw, "detach"):
+    raw = raw.detach().cpu().float().numpy()
+sf.write(os.path.join(out_dir, "song.wav"), np.asarray(raw, np.float32),
+         int(getattr(pipe, "sampling_rate", 44100)), subtype="PCM_24")
+"""
+
+_ACESTEP_RUNNER = """
+import json, os, shutil, sys
+import torch
+
+inp, out_dir = json.loads(sys.argv[1]), sys.argv[2]
+home = os.environ["ACESTEP_HOME"]
+os.chdir(home)
+sys.path.insert(0, home)
+from acestep.handler import AceStepHandler
+from acestep.llm_inference import LLMHandler
+from acestep.model_downloader import ensure_lm_model
+from acestep.inference import GenerationConfig, GenerationParams, generate_music
+
+dit = AceStepHandler()
+msg, ok = dit.initialize_service(project_root=home, config_path=os.environ["ACESTEP_DIT"],
+                                 device="cuda", offload_to_cpu=False,
+                                 offload_dit_to_cpu=False, quantization=None,
+                                 compile_model=False)
+assert ok, f"ACE-Step DiT: {msg}"
+ckpt = os.path.join(home, "checkpoints")
+ok, msg = ensure_lm_model(os.environ["ACESTEP_LM"], checkpoints_dir=ckpt)
+assert ok, f"ACE-Step LM: {msg}"
+lm = LLMHandler()
+msg, ok = lm.initialize(checkpoint_dir=ckpt, lm_model_path=os.environ["ACESTEP_LM"],
+                        backend="pt", device="cuda", offload_to_cpu=False,
+                        dtype=torch.bfloat16)
+assert ok, f"ACE-Step LM: {msg}"
+instrumental = not inp.get("lyrics")
+params = GenerationParams(
+    caption=inp["prompt"], lyrics=inp.get("lyrics") or "[Instrumental"],
+    instrumental=instrumental, bpm=int(inp.get("bpm", 140)),
+    keyscale=inp.get("key", "C Minor"), timesignature="4",
+    duration=float(inp.get("duration") or 120), seed=int(inp["seed"]),
+    vocal_language=inp.get("language", "it") if not instrumental else "unknown",
+    inference_steps=35, guidance_scale=6.0, shift=3.0)
+cfg = GenerationConfig(batch_size=1, use_random_seed=False,
+                       seeds=[int(inp["seed"])], audio_format="wav")
+result = generate_music(dit, lm, params, cfg, save_dir=out_dir)
+assert result.success and result.audios, (result.error or result.status_message or "nessun audio")
+shutil.copy(result.audios[0]["path"], os.path.join(out_dir, "song.wav"))
+"""
+
+_ISOLATED = {"minimax": (MINIMAX_PYTHON, _MINIMAX_RUNNER),
+             "ace_step": (ACESTEP_PYTHON, _ACESTEP_RUNNER)}
+
+
+def _run_isolated(engine: str, python: str, runner: str, inp: dict,
+                  progress: Progress) -> tuple[np.ndarray, int]:
+    """Run an engine with conflicting pins in its own interpreter (cold per job:
+    weights are loaded each time); the mix comes back as song.wav on disk."""
+    if not os.path.exists(python):
+        raise RuntimeError(
+            f"{engine}: interprete non trovato ({python}) — installa l'env come da Dockerfile")
+    work = tempfile.mkdtemp(prefix=f"{engine}_")
+    progress(0.1, f"{engine} · worker isolato in esecuzione")
+    proc = subprocess.run([python, "-c", runner, json.dumps(inp), work],
+                          capture_output=True, text=True)
+    if proc.returncode != 0:
+        tail = (proc.stderr or proc.stdout or "nessun output")[-1500:]
+        raise RuntimeError(f"{engine} worker: {tail}")
+    data, sr = sf.read(os.path.join(work, "song.wav"), dtype="float32", always_2d=True)
+    return data, int(sr)
 
 
 def _stereo(audio: np.ndarray) -> np.ndarray:
@@ -229,11 +249,14 @@ def _stereo(audio: np.ndarray) -> np.ndarray:
 def handler(job: dict) -> dict:
     inp = job.get("input") or {}
     engine = inp.get("engine") or os.environ.get("RUNPOD_ENGINE", "yue")
-    if engine not in _LOADERS:
-        return {"error": f"engine sconosciuto: {engine}"}
     try:
         progress: Progress = lambda f, m: _progress(job, f, m)  # noqa: E731
-        audio, sr = _RENDERERS[engine](_load(engine), inp, progress)
+        if engine in _LOADERS:
+            audio, sr = _RENDERERS[engine](_load(engine), inp, progress)
+        elif engine in _ISOLATED:
+            audio, sr = _run_isolated(engine, *_ISOLATED[engine], inp, progress)
+        else:
+            return {"error": f"engine sconosciuto: {engine}"}
         audio = _stereo(audio)
         buf = io.BytesIO()
         try:
