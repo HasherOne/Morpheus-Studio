@@ -21,6 +21,6 @@ RUN pip install --no-cache-dir runpod "soundfile>=0.12" "numpy<2.3" "scipy>=1.13
 RUN pip install --no-cache-dir "transformers>=4.57,<6" "accelerate>=1.0" "diffusers>=0.40" \
     && pip install --no-cache-dir "yue2 @ git+https://github.com/multimodal-art-projection/YuE@1116bea76032bee5668e5f097294d082fa0b84f0"
 
-COPY runpod_handler.py /app/runpod_handler.py
+COPY handler.py /app/handler.py
 WORKDIR /app
-CMD ["python", "-u", "runpod_handler.py"]
+CMD ["python", "-u", "handler.py"]
