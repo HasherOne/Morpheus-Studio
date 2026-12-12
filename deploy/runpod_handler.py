@@ -163,7 +163,7 @@ _RENDERERS = {"yue": _render_yue, "musicgen": _render_musicgen}
 # ------------------------------------------------- isolated engines (own venv)
 # Each runner writes a ``song.wav`` inside the work dir passed as argv[2].
 _MINIMAX_RUNNER = """
-import json, os, sys
+import glob, json, os, sys
 import numpy as np
 import soundfile as sf
 import torch
@@ -171,9 +171,19 @@ from diffusers import ComponentsManager, ModularPipeline
 
 inp, out_dir = json.loads(sys.argv[1]), sys.argv[2]
 os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+model = os.environ["MINIMAX_MODEL"]
+if not os.path.isdir(model):
+    # Resolve the repo id to the on-disk snapshot: the repo ships
+    # modular_model_index.json + all component subfolders, so passing the
+    # absolute path skips hub resolution entirely (offline-proof).
+    pat = os.path.join(os.environ["HF_HOME"], "hub",
+                       "models--" + model.replace("/", "--"), "snapshots", "*")
+    snaps = sorted(glob.glob(pat), key=os.path.getmtime)
+    assert snaps, f"{model} non trovato in {pat} — lancia prima un job download"
+    model = snaps[-1]
 manager = ComponentsManager()
 manager.enable_auto_cpu_offload(device="cuda")
-pipe = ModularPipeline.from_pretrained(os.environ["MINIMAX_MODEL"], components_manager=manager)
+pipe = ModularPipeline.from_pretrained(model, components_manager=manager)
 pipe.load_components(dtype=torch.bfloat16, low_cpu_mem_usage=True)  # no quantization_config
 generator = torch.Generator("cuda").manual_seed(int(inp["seed"]))
 out = pipe(prompt=inp["prompt"], lyrics=inp.get("lyrics") or "",
