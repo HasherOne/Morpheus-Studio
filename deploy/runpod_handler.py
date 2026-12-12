@@ -54,7 +54,7 @@ if os.path.isdir(VOLUME_ROOT):
     os.environ["HF_HOME"] = VOLUME_HF
 
 # Bumped on every handler change so diagnose/output can prove which code ran.
-HANDLER_VERSION = "writefix-5"
+HANDLER_VERSION = "stages-6"
 # YuE2 semantic codec: ~25 audio tokens per second of audio.
 YUE_TOKENS_PER_S, YUE_TAIL_S, YUE_MAX_TOKENS = 25, 6.0, 20000
 YUE_SAMPLING = {"temperature": 0.95, "top_p": 0.92, "repetition_penalty": 1.12}
@@ -173,6 +173,8 @@ from diffusers import ComponentsManager, ModularPipeline
 
 inp, out_dir = json.loads(sys.argv[1]), sys.argv[2]
 os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+def _stage(m):
+    print(f"STAGE: {m}", file=sys.stderr, flush=True)
 model = os.environ["MINIMAX_MODEL"]
 if not os.path.isdir(model):
     # Resolve the repo id to the on-disk snapshot: the repo ships
@@ -189,6 +191,7 @@ if not os.path.isdir(model):
 # that fails isfile/json-parse by re-fetching it over plain HTTP.
 import shutil, urllib.request
 repo = os.environ["MINIMAX_MODEL"]
+_stage("verifico lo snapshot sul volume")
 def _fetch(rel, dest):
     if os.path.isdir(dest):
         shutil.rmtree(dest)
@@ -219,11 +222,13 @@ for dirpath, dirs, files in os.walk(model):
                 _fetch(os.path.relpath(p, model), p)
             except Exception:
                 pass
+_stage("carico i componenti (24 GB dal volume)")
 manager = ComponentsManager()
 manager.enable_auto_cpu_offload(device="cuda")
 pipe = ModularPipeline.from_pretrained(model, components_manager=manager)
 pipe.load_components(dtype=torch.bfloat16, low_cpu_mem_usage=True)  # no quantization_config
 generator = torch.Generator("cuda").manual_seed(int(inp["seed"]))
+_stage("generazione")
 out = pipe(prompt=inp["prompt"], lyrics=inp.get("lyrics") or "",
            audio_duration=min(float(inp.get("duration") or 120), 300.0),
            generator=generator, guidance_scale=7.5, num_inference_steps=50, output="audios")
@@ -236,6 +241,7 @@ if audio.ndim == 1:
     audio = np.stack([audio, audio], axis=-1)
 elif audio.ndim == 2 and audio.shape[0] <= 8 and audio.shape[1] > 8:
     audio = audio.T
+_stage("scrittura wav")
 sf.write(os.path.join(out_dir, "song.wav"), audio[:, :2],
          int(getattr(pipe, "sampling_rate", 44100)), subtype="PCM_24")
 """
@@ -301,10 +307,20 @@ def _run_isolated(engine: str, python: str, runner: str, inp: dict,
                ACESTEP_DIT=ACESTEP_DIT, ACESTEP_LM=ACESTEP_LM)
     work = tempfile.mkdtemp(prefix=f"{engine}_")
     progress(0.1, f"{engine} · worker isolato in esecuzione")
-    proc = subprocess.run([python, "-c", runner, json.dumps(inp), work],
-                          capture_output=True, text=True, env=env)
-    if proc.returncode != 0:
-        tail = (proc.stderr or proc.stdout or "nessun output")[-1500:]
+    # Stream the subprocess output live: STAGE: lines become progress updates
+    # so a hang shows exactly which phase it died in instead of a black box.
+    proc = subprocess.Popen([python, "-u", "-c", runner, json.dumps(inp), work],
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            text=True, env=env)
+    err_lines: list[str] = []
+    assert proc.stdout is not None
+    for line in proc.stdout:
+        line = line.rstrip()
+        err_lines.append(line)
+        if line.startswith("STAGE: "):
+            progress(0.2, f"{engine} · {line[7:]}")
+    if proc.wait() != 0:
+        tail = "\n".join(err_lines)[-1500:] or "nessun output"
         raise RuntimeError(f"{engine} worker: {tail}")
     data, sr = sf.read(os.path.join(work, "song.wav"), dtype="float32", always_2d=True)
     return data, int(sr)
