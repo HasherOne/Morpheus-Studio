@@ -33,18 +33,25 @@ import soundfile as sf
 Progress = Callable[[float, str], None]
 
 YUE_MODEL = os.environ.get("YUE_MODEL", "m-a-p/YuE2-3B")
+YUE_VAE = os.environ.get("YUE_VAE", "m-a-p/YuE2-Vae")
 MINIMAX_MODEL = os.environ.get("MINIMAX_MODEL", "MiniMaxAI/MiniMax-Music3")
 MUSICGEN_MODEL = os.environ.get("MUSICGEN_MODEL", "facebook/musicgen-stereo-large")
+_ENGINE_MODELS = {"yue": [YUE_MODEL, YUE_VAE], "minimax": [MINIMAX_MODEL],
+                  "musicgen": [MUSICGEN_MODEL]}
 ACESTEP_HOME = os.environ.get("ACESTEP_HOME", "/runpod-volume/ACE-Step-1.5")
 ACESTEP_DIT = os.environ.get("ACESTEP_DIT", "acestep-v15-base")
 ACESTEP_LM = os.environ.get("ACESTEP_LM", "acestep-5Hz-lm-1.7B")
 MINIMAX_PYTHON = os.environ.get("MINIMAX_PYTHON", "/opt/venvs/minimax/bin/python")
 ACESTEP_PYTHON = os.environ.get("ACESTEP_PYTHON",
                                os.path.join(ACESTEP_HOME, ".venv", "bin", "python"))
-# Network volume: huge weights (MiniMax ~57 GB) download once and persist
-# across every worker; baked YuE2 stays on the image-local /opt/hf.
+# Network volume: model weights download once and persist across every worker
+# (MiniMax ~57 GB, YuE2 ~8 GB). Point the HF cache at the volume up front —
+# before any huggingface_hub import happens — or keep the image-local path
+# when the endpoint has no volume attached.
 VOLUME_ROOT = "/runpod-volume"
 VOLUME_HF = os.environ.get("VOLUME_HF", os.path.join(VOLUME_ROOT, "hf"))
+if os.path.isdir(VOLUME_ROOT):
+    os.environ["HF_HOME"] = VOLUME_HF
 
 # YuE2 semantic codec: ~25 audio tokens per second of audio.
 YUE_TOKENS_PER_S, YUE_TAIL_S, YUE_MAX_TOKENS = 25, 6.0, 20000
@@ -325,12 +332,12 @@ def handler(job: dict) -> dict:
         # no GPU work: {"input": {"download": "minimax"}} (or a raw repo id).
         if not os.path.isdir(VOLUME_ROOT):
             return {"error": "nessun network volume su /runpod-volume — attaccalo all'endpoint"}
-        model = {"yue": YUE_MODEL, "minimax": MINIMAX_MODEL,
-                 "musicgen": MUSICGEN_MODEL}.get(inp["download"], inp["download"])
+        models = _ENGINE_MODELS.get(inp["download"], [inp["download"]])
         try:
             from huggingface_hub import snapshot_download
-            path = snapshot_download(model, cache_dir=os.path.join(VOLUME_HF, "hub"))
-            return {"cached": model, "path": path}
+            paths = {m: snapshot_download(m, cache_dir=os.path.join(VOLUME_HF, "hub"))
+                     for m in models}
+            return {"cached": models, "paths": paths}
         except Exception as exc:
             import traceback
             return {"error": f"{type(exc).__name__}: {exc}",

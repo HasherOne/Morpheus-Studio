@@ -24,15 +24,15 @@ RUN set -ex \
     && python -c "from transformers import GenerationMixin, PretrainedConfig, PreTrainedModel; print('OK core')" \
     && python -c "from transformers import AutoProcessor, MusicgenForConditionalGeneration; print('OK musicgen')" \
     && python -c "from yue2 import YuE2Pipeline; print('OK yue2')"
-# Pre-fetch the model weights INTO the image (~8 GB): a cold worker would
-# otherwise burn the whole job budget on the HF download and hit Max Job Time.
-# Download happens once, here, at build time. Add more engines the same way.
-RUN python -c "from huggingface_hub import snapshot_download; snapshot_download('m-a-p/YuE2-3B'); snapshot_download('m-a-p/YuE2-Vae'); print('yue2 weights cached')"
+# Model weights are NOT baked: the network volume caches them once for every
+# worker ({ "input": {"download": "yue"|"minimax"|...} }), which keeps the image
+# ~10 GB so builds/pulls stay fast and init timeouts aren't spent on pulls.
 # MiniMax Music 3 isolated env: torch 2.7.1 + diffusers + transformers (new stack).
 RUN pip install --no-cache-dir uv \
     && uv venv -q --python 3.11 /opt/venvs/minimax \
     && uv pip install -q --python /opt/venvs/minimax/bin/python torch==2.7.1 --index-url https://download.pytorch.org/whl/cu128 \
     && uv pip install -q --python /opt/venvs/minimax/bin/python "diffusers>=0.40" transformers accelerate soundfile "numpy<2.3"
 COPY handler.py /app/handler.py
+COPY bootstrap.py /app/bootstrap.py
 WORKDIR /app
-CMD ["python", "-u", "handler.py"]
+CMD ["python", "-u", "bootstrap.py"]
