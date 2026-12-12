@@ -54,7 +54,7 @@ if os.path.isdir(VOLUME_ROOT):
     os.environ["HF_HOME"] = VOLUME_HF
 
 # Bumped on every handler change so diagnose/output can prove which code ran.
-HANDLER_VERSION = "symlink-repair-2"
+HANDLER_VERSION = "deep-repair-3"
 # YuE2 semantic codec: ~25 audio tokens per second of audio.
 YUE_TOKENS_PER_S, YUE_TAIL_S, YUE_MAX_TOKENS = 25, 6.0, 20000
 YUE_SAMPLING = {"temperature": 0.95, "top_p": 0.92, "repetition_penalty": 1.12}
@@ -183,6 +183,21 @@ if not os.path.isdir(model):
     snaps = sorted(glob.glob(pat), key=os.path.getmtime)
     assert snaps, f"{model} non trovato in {pat} — lancia prima un job download"
     model = snaps[-1]
+# Self-heal: the volume FS can leave modular_model_index.json as a non-file
+# stub — materialize it from the raw repo if so (2.4 KB, one request).
+idx = os.path.join(model, "modular_model_index.json")
+try:
+    json.loads(open(idx, encoding="utf-8").read()) if os.path.isfile(idx) else (_ for _ in ()).throw(OSError())
+except Exception:
+    import shutil, urllib.request
+    if os.path.isdir(idx):
+        shutil.rmtree(idx)
+    elif os.path.lexists(idx):
+        os.remove(idx)
+    data = urllib.request.urlopen(
+        f"https://huggingface.co/{os.environ['MINIMAX_MODEL']}/resolve/main/modular_model_index.json",
+        timeout=30).read()
+    open(idx, "wb").write(data)
 manager = ComponentsManager()
 manager.enable_auto_cpu_offload(device="cuda")
 pipe = ModularPipeline.from_pretrained(model, components_manager=manager)
@@ -227,7 +242,7 @@ msg, ok = lm.initialize(checkpoint_dir=ckpt, lm_model_path=os.environ["ACESTEP_L
 assert ok, f"ACE-Step LM: {msg}"
 instrumental = not inp.get("lyrics")
 params = GenerationParams(
-    caption=inp["prompt"], lyrics=inp.get("lyrics") or "[Instrumental"],
+    caption=inp["prompt"], lyrics=inp.get("lyrics") or "[Instrumental]",
     instrumental=instrumental, bpm=int(inp.get("bpm", 140)),
     keyscale=inp.get("key", "C Minor"), timesignature="4",
     duration=float(inp.get("duration") or 120), seed=int(inp["seed"]),
@@ -368,12 +383,13 @@ def _handle(job: dict) -> dict:
             return {"error": f"{type(exc).__name__}: {exc}",
                     "trace": traceback.format_exc()[-2000:]}
     if inp.get("repair"):
-        # Materialize broken cache symlinks on the network volume. The hub cache
-        # stores snapshots/<rev>/<file> as symlinks into blobs/; filesystems
-        # that can't resolve them leave dangling links that break
-        # from_pretrained. Replaces each dead link with the real blob bytes and
-        # fetches the tiny modular index if it never landed.
-        import glob, shutil
+        # Deep-verify the on-volume snapshot: some network filesystems leave
+        # entries that list fine but aren't regular files (dir stubs, LFS
+        # pointer files, dangling blob links) which silently break
+        # from_pretrained. Every entry is stat'ed, every JSON is parsed, and
+        # bad entries are materialized from blobs/ or re-fetched over plain
+        # HTTP. Reports per-entry types so nothing is left to guesswork.
+        import glob, json as _json, shutil, urllib.request
         if not os.path.isdir(VOLUME_ROOT):
             return {"error": "nessun network volume su /runpod-volume"}
         repo = _ENGINE_MODELS.get(inp["repair"], [inp["repair"]])[0]
@@ -382,35 +398,64 @@ def _handle(job: dict) -> dict:
             key=os.path.getmtime)
         if not snaps:
             return {"error": f"nessuno snapshot per {repo} — lancia prima download"}
-        snap, fixed, dead, real = snaps[-1], [], [], []
-        for dirpath, _dirs, files in os.walk(snap):
+        snap = snaps[-1]
+        fixed, dead, big_bad = [], [], []
+
+        def _replace(rel, p):
+            tgt = os.path.join(dirpath, os.readlink(p)) if os.path.islink(p) else ""
+            if os.path.isfile(tgt) and os.path.getsize(tgt) > 0:
+                os.remove(p)
+                shutil.copy2(tgt, p)
+                return
+            url = f"https://huggingface.co/{repo}/resolve/main/{rel}"
+            data = urllib.request.urlopen(url, timeout=300).read()
+            if os.path.isdir(p):
+                shutil.rmtree(p)
+            elif os.path.lexists(p):
+                os.remove(p)
+            with open(p, "wb") as f:
+                f.write(data)
+
+        def _kind(p):
+            return ("dir" if os.path.isdir(p) else "link" if os.path.islink(p)
+                    else "file" if os.path.isfile(p) else "missing")
+
+        for dirpath, dirs, files in os.walk(snap):
+            for name in dirs:
+                # A "file-looking" name that is actually a directory — the FS
+                # broke the snapshot entry; re-materialize it over HTTP.
+                if name.endswith((".json", ".safetensors", ".pth", ".bin",
+                                  ".txt", ".jinja", ".md", ".wav")):
+                    p = os.path.join(dirpath, name)
+                    rel = os.path.relpath(p, snap)
+                    try:
+                        _replace(rel, p)
+                        (fixed if os.path.isfile(p) else dead).append(rel)
+                    except Exception as exc:
+                        dead.append(f"{rel}: {type(exc).__name__}")
             for name in files:
                 p = os.path.join(dirpath, name)
-                if not os.path.exists(p):
-                    tgt = os.path.join(dirpath, os.readlink(p)) if os.path.islink(p) else None
-                    if tgt and os.path.exists(tgt):
-                        with open(tgt, "rb") as a, open(p + ".fix", "wb") as b:
-                            shutil.copyfileobj(a, b)
-                        os.replace(p + ".fix", p)
-                        fixed.append(os.path.relpath(p, snap))
-                    else:
-                        dead.append(os.path.relpath(p, snap))
-                else:
-                    real.append(os.path.relpath(p, snap))
-        out = {"snapshot": snap, "root_listing": sorted(os.listdir(snap)),
-               "repaired": len(fixed), "dead": dead[:40], "real_files": len(real)}
-        idx = os.path.join(snap, "modular_model_index.json")
-        if not os.path.isfile(idx):
-            try:
-                from huggingface_hub import hf_hub_download
-                fetched = hf_hub_download(repo, "modular_model_index.json",
-                                          cache_dir=os.path.join(VOLUME_HF, "hub"))
-                with open(fetched, "rb") as a, open(idx, "wb") as b:
-                    shutil.copyfileobj(a, b)
-                out["index_fetched"] = True
-            except Exception as exc:
-                out["index_fetched"] = f"{type(exc).__name__}: {exc}"
-        return out
+                rel = os.path.relpath(p, snap)
+                ok = os.path.isfile(p) and os.path.getsize(p) > 0
+                if ok and name.endswith(".json"):
+                    try:
+                        _json.loads(open(p, encoding="utf-8").read())
+                    except Exception:
+                        ok = False
+                if ok:
+                    continue
+                try:
+                    if not os.path.isfile(p) and name.endswith((".safetensors", ".pth", ".bin")):
+                        big_bad.append(rel)
+                        continue
+                    _replace(rel, p)
+                    (fixed if os.path.isfile(p) else dead).append(rel)
+                except Exception as exc:
+                    dead.append(f"{rel}: {type(exc).__name__}")
+        types = {n: _kind(os.path.join(snap, n)) for n in sorted(os.listdir(snap))}
+        return {"snapshot": snap, "root_types": types, "fixed": fixed[:60],
+                "dead": dead[:40], "big_bad": big_bad[:40],
+                "index_ok": os.path.isfile(os.path.join(snap, "modular_model_index.json"))}
     engine = inp.get("engine") or os.environ.get("RUNPOD_ENGINE", "yue")
     try:
         progress: Progress = lambda f, m: _progress(job, f, m)  # noqa: E731
