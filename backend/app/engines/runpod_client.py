@@ -150,7 +150,12 @@ async def generate_audio(cfg: RunPodConfig, payload: dict[str, Any], out_dir: st
         status = job.get("status", "IN_QUEUE")
         while status != DONE:
             if status in FAILED:
-                raise RunPodError(f"RunPod job {status}: {job.get('error') or 'nessun dettaglio'}")
+                msg = str(job.get("error") or "nessun dettaglio")
+                if "timed out" in msg.lower():
+                    msg += (" — superato il tempo massimo del job sull'endpoint: "
+                            "alza 'Max job time' nelle impostazioni RunPod "
+                            "(il primo job su un worker freddo scarica ~7 GB di modello)")
+                raise RunPodError(f"RunPod job {status}: {msg}")
             if time.monotonic() - t0 > config.RUNPOD_TIMEOUT_S:
                 with contextlib.suppress(Exception):
                     await client.post(f"{cfg.endpoint_url}/cancel/{job_id}", headers=cfg.headers)
