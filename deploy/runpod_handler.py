@@ -54,7 +54,7 @@ if os.path.isdir(VOLUME_ROOT):
     os.environ["HF_HOME"] = VOLUME_HF
 
 # Bumped on every handler change so diagnose/output can prove which code ran.
-HANDLER_VERSION = "snapshot-resolve-1"
+HANDLER_VERSION = "symlink-repair-2"
 # YuE2 semantic codec: ~25 audio tokens per second of audio.
 YUE_TOKENS_PER_S, YUE_TAIL_S, YUE_MAX_TOKENS = 25, 6.0, 20000
 YUE_SAMPLING = {"temperature": 0.95, "top_p": 0.92, "repetition_penalty": 1.12}
@@ -367,6 +367,50 @@ def _handle(job: dict) -> dict:
             import traceback
             return {"error": f"{type(exc).__name__}: {exc}",
                     "trace": traceback.format_exc()[-2000:]}
+    if inp.get("repair"):
+        # Materialize broken cache symlinks on the network volume. The hub cache
+        # stores snapshots/<rev>/<file> as symlinks into blobs/; filesystems
+        # that can't resolve them leave dangling links that break
+        # from_pretrained. Replaces each dead link with the real blob bytes and
+        # fetches the tiny modular index if it never landed.
+        import glob, shutil
+        if not os.path.isdir(VOLUME_ROOT):
+            return {"error": "nessun network volume su /runpod-volume"}
+        repo = _ENGINE_MODELS.get(inp["repair"], [inp["repair"]])[0]
+        snaps = sorted(glob.glob(os.path.join(
+            VOLUME_HF, "hub", "models--" + repo.replace("/", "--"), "snapshots", "*")),
+            key=os.path.getmtime)
+        if not snaps:
+            return {"error": f"nessuno snapshot per {repo} — lancia prima download"}
+        snap, fixed, dead, real = snaps[-1], [], [], []
+        for dirpath, _dirs, files in os.walk(snap):
+            for name in files:
+                p = os.path.join(dirpath, name)
+                if not os.path.exists(p):
+                    tgt = os.path.join(dirpath, os.readlink(p)) if os.path.islink(p) else None
+                    if tgt and os.path.exists(tgt):
+                        with open(tgt, "rb") as a, open(p + ".fix", "wb") as b:
+                            shutil.copyfileobj(a, b)
+                        os.replace(p + ".fix", p)
+                        fixed.append(os.path.relpath(p, snap))
+                    else:
+                        dead.append(os.path.relpath(p, snap))
+                else:
+                    real.append(os.path.relpath(p, snap))
+        out = {"snapshot": snap, "root_listing": sorted(os.listdir(snap)),
+               "repaired": len(fixed), "dead": dead[:40], "real_files": len(real)}
+        idx = os.path.join(snap, "modular_model_index.json")
+        if not os.path.isfile(idx):
+            try:
+                from huggingface_hub import hf_hub_download
+                fetched = hf_hub_download(repo, "modular_model_index.json",
+                                          cache_dir=os.path.join(VOLUME_HF, "hub"))
+                with open(fetched, "rb") as a, open(idx, "wb") as b:
+                    shutil.copyfileobj(a, b)
+                out["index_fetched"] = True
+            except Exception as exc:
+                out["index_fetched"] = f"{type(exc).__name__}: {exc}"
+        return out
     engine = inp.get("engine") or os.environ.get("RUNPOD_ENGINE", "yue")
     try:
         progress: Progress = lambda f, m: _progress(job, f, m)  # noqa: E731
