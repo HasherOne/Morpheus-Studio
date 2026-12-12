@@ -53,6 +53,8 @@ VOLUME_HF = os.environ.get("VOLUME_HF", os.path.join(VOLUME_ROOT, "hf"))
 if os.path.isdir(VOLUME_ROOT):
     os.environ["HF_HOME"] = VOLUME_HF
 
+# Bumped on every handler change so diagnose/output can prove which code ran.
+HANDLER_VERSION = "snapshot-resolve-1"
 # YuE2 semantic codec: ~25 audio tokens per second of audio.
 YUE_TOKENS_PER_S, YUE_TAIL_S, YUE_MAX_TOKENS = 25, 6.0, 20000
 YUE_SAMPLING = {"temperature": 0.95, "top_p": 0.92, "repetition_penalty": 1.12}
@@ -280,7 +282,8 @@ def _diagnose() -> dict:
     """Env probe for the RunPod console: {"input": {"diagnose": true}} returns
     versions, GPU visibility and HF cache contents in seconds — no models load."""
     import sys
-    info: dict[str, Any] = {"python": sys.version.split()[0]}
+    info: dict[str, Any] = {"python": sys.version.split()[0],
+                            "handler_version": HANDLER_VERSION}
     try:
         import torch, transformers, huggingface_hub
         info.update(torch=torch.__version__, transformers=transformers.__version__,
@@ -317,6 +320,11 @@ def _diagnose() -> dict:
             info["volume_free_gb"] = round(shutil.disk_usage(VOLUME_ROOT).free / 2**30, 1)
         except Exception:
             pass
+        import glob
+        pat = os.path.join(vhub, "models--" + MINIMAX_MODEL.replace("/", "--"),
+                           "snapshots", "*", "modular_model_index.json")
+        hits = sorted(glob.glob(pat))
+        info["minimax_index"] = hits[-1] if hits else "MISSING"
     return info
 
 
@@ -334,6 +342,13 @@ def _bucket_url(data: bytes, fmt: str, job: dict) -> str | None:
 
 # ------------------------------------------------------------------ handler
 def handler(job: dict) -> dict:
+    out = _handle(job)
+    if isinstance(out, dict):
+        out.setdefault("handler_version", HANDLER_VERSION)
+    return out
+
+
+def _handle(job: dict) -> dict:
     inp = job.get("input") or {}
     if inp.get("diagnose"):
         return _diagnose()
