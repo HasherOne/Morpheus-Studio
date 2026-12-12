@@ -41,6 +41,10 @@ ACESTEP_LM = os.environ.get("ACESTEP_LM", "acestep-5Hz-lm-1.7B")
 MINIMAX_PYTHON = os.environ.get("MINIMAX_PYTHON", "/opt/venvs/minimax/bin/python")
 ACESTEP_PYTHON = os.environ.get("ACESTEP_PYTHON",
                                os.path.join(ACESTEP_HOME, ".venv", "bin", "python"))
+# Network volume: huge weights (MiniMax ~57 GB) download once and persist
+# across every worker; baked YuE2 stays on the image-local /opt/hf.
+VOLUME_ROOT = "/runpod-volume"
+VOLUME_HF = os.environ.get("VOLUME_HF", os.path.join(VOLUME_ROOT, "hf"))
 
 # YuE2 semantic codec: ~25 audio tokens per second of audio.
 YUE_TOKENS_PER_S, YUE_TAIL_S, YUE_MAX_TOKENS = 25, 6.0, 20000
@@ -228,10 +232,13 @@ def _run_isolated(engine: str, python: str, runner: str, inp: dict,
     if not os.path.exists(python):
         raise RuntimeError(
             f"{engine}: interprete non trovato ({python}) — installa l'env come da Dockerfile")
+    env = dict(os.environ)
+    if os.path.isdir(VOLUME_ROOT):  # big weights persist on the network volume
+        env["HF_HOME"] = VOLUME_HF
     work = tempfile.mkdtemp(prefix=f"{engine}_")
     progress(0.1, f"{engine} · worker isolato in esecuzione")
     proc = subprocess.run([python, "-c", runner, json.dumps(inp), work],
-                          capture_output=True, text=True)
+                          capture_output=True, text=True, env=env)
     if proc.returncode != 0:
         tail = (proc.stderr or proc.stdout or "nessun output")[-1500:]
         raise RuntimeError(f"{engine} worker: {tail}")
@@ -281,6 +288,15 @@ def _diagnose() -> dict:
     hub = os.path.join(home, "hub")
     info["hf_home"] = home
     info["hf_cache"] = sorted(os.listdir(hub)) if os.path.isdir(hub) else "MISSING"
+    info["volume"] = os.path.isdir(VOLUME_ROOT)
+    if info["volume"]:
+        vhub = os.path.join(VOLUME_HF, "hub")
+        info["volume_hf"] = sorted(os.listdir(vhub)) if os.path.isdir(vhub) else "empty"
+        try:
+            import shutil
+            info["volume_free_gb"] = round(shutil.disk_usage(VOLUME_ROOT).free / 2**30, 1)
+        except Exception:
+            pass
     return info
 
 
@@ -301,6 +317,21 @@ def handler(job: dict) -> dict:
     inp = job.get("input") or {}
     if inp.get("diagnose"):
         return _diagnose()
+    if inp.get("download"):
+        # One-time weight fetch onto the network volume — network-bound only,
+        # no GPU work: {"input": {"download": "minimax"}} (or a raw repo id).
+        if not os.path.isdir(VOLUME_ROOT):
+            return {"error": "nessun network volume su /runpod-volume — attaccalo all'endpoint"}
+        model = {"yue": YUE_MODEL, "minimax": MINIMAX_MODEL,
+                 "musicgen": MUSICGEN_MODEL}.get(inp["download"], inp["download"])
+        try:
+            from huggingface_hub import snapshot_download
+            path = snapshot_download(model, cache_dir=os.path.join(VOLUME_HF, "hub"))
+            return {"cached": model, "path": path}
+        except Exception as exc:
+            import traceback
+            return {"error": f"{type(exc).__name__}: {exc}",
+                    "trace": traceback.format_exc()[-2000:]}
     engine = inp.get("engine") or os.environ.get("RUNPOD_ENGINE", "yue")
     try:
         progress: Progress = lambda f, m: _progress(job, f, m)  # noqa: E731
