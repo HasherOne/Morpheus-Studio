@@ -249,6 +249,41 @@ def _stereo(audio: np.ndarray) -> np.ndarray:
     return np.ascontiguousarray(x[:, :2])
 
 
+def _diagnose() -> dict:
+    """Env probe for the RunPod console: {"input": {"diagnose": true}} returns
+    versions, GPU visibility and HF cache contents in seconds — no models load."""
+    import sys
+    info: dict[str, Any] = {"python": sys.version.split()[0]}
+    try:
+        import torch, transformers, huggingface_hub
+        info.update(torch=torch.__version__, transformers=transformers.__version__,
+                    hf_hub=huggingface_hub.__version__,
+                    cuda_available=bool(torch.cuda.is_available()))
+        if torch.cuda.is_available():
+            info["cuda_device"] = torch.cuda.get_device_name(0)
+            info["cuda_mem_gb"] = round(torch.cuda.get_device_properties(0).total_memory / 2**30, 1)
+            try:
+                torch.zeros(8, device="cuda")  # real compute, not just visibility
+                info["cuda_smoke"] = "ok"
+            except Exception as exc:
+                info["cuda_smoke"] = repr(exc)
+    except Exception as exc:
+        info["torch_transformers"] = repr(exc)
+    for label, stmt in (("pretrained_model", "from transformers import PreTrainedModel"),
+                        ("yue2_pipeline", "from yue2 import YuE2Pipeline"),
+                        ("musicgen", "from transformers import MusicgenForConditionalGeneration")):
+        try:
+            exec(stmt, {})
+            info[label] = "ok"
+        except Exception as exc:
+            info[label] = f"{type(exc).__name__}: {exc}"
+    home = os.environ.get("HF_HOME", "/opt/hf")
+    hub = os.path.join(home, "hub")
+    info["hf_home"] = home
+    info["hf_cache"] = sorted(os.listdir(hub)) if os.path.isdir(hub) else "MISSING"
+    return info
+
+
 def _bucket_url(data: bytes, fmt: str, job: dict) -> str | None:
     """Upload the rendered file to the endpoint's S3-compatible bucket and get
     a presigned download URL. Requires BUCKET_ENDPOINT_URL / BUCKET_ACCESS_KEY_ID /
@@ -264,6 +299,8 @@ def _bucket_url(data: bytes, fmt: str, job: dict) -> str | None:
 # ------------------------------------------------------------------ handler
 def handler(job: dict) -> dict:
     inp = job.get("input") or {}
+    if inp.get("diagnose"):
+        return _diagnose()
     engine = inp.get("engine") or os.environ.get("RUNPOD_ENGINE", "yue")
     try:
         progress: Progress = lambda f, m: _progress(job, f, m)  # noqa: E731
