@@ -235,6 +235,9 @@ def _run_isolated(engine: str, python: str, runner: str, inp: dict,
     env = dict(os.environ)
     if os.path.isdir(VOLUME_ROOT):  # big weights persist on the network volume
         env["HF_HOME"] = VOLUME_HF
+    # The runner resolves these from os.environ — inject the module defaults.
+    env.update(MINIMAX_MODEL=MINIMAX_MODEL, ACESTEP_HOME=ACESTEP_HOME,
+               ACESTEP_DIT=ACESTEP_DIT, ACESTEP_LM=ACESTEP_LM)
     work = tempfile.mkdtemp(prefix=f"{engine}_")
     progress(0.1, f"{engine} · worker isolato in esecuzione")
     proc = subprocess.run([python, "-c", runner, json.dumps(inp), work],
