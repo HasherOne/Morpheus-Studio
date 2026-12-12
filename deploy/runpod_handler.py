@@ -54,7 +54,7 @@ if os.path.isdir(VOLUME_ROOT):
     os.environ["HF_HOME"] = VOLUME_HF
 
 # Bumped on every handler change so diagnose/output can prove which code ran.
-HANDLER_VERSION = "selfheal-4"
+HANDLER_VERSION = "writefix-5"
 # YuE2 semantic codec: ~25 audio tokens per second of audio.
 YUE_TOKENS_PER_S, YUE_TAIL_S, YUE_MAX_TOKENS = 25, 6.0, 20000
 YUE_SAMPLING = {"temperature": 0.95, "top_p": 0.92, "repetition_penalty": 1.12}
@@ -230,7 +230,13 @@ out = pipe(prompt=inp["prompt"], lyrics=inp.get("lyrics") or "",
 raw = out[0] if isinstance(out, (list, tuple)) else out
 if hasattr(raw, "detach"):
     raw = raw.detach().cpu().float().numpy()
-sf.write(os.path.join(out_dir, "song.wav"), np.asarray(raw, np.float32),
+# Pipeline returns (batch, channels, samples) — soundfile wants (samples, 2).
+audio = np.squeeze(np.asarray(raw, np.float32))
+if audio.ndim == 1:
+    audio = np.stack([audio, audio], axis=-1)
+elif audio.ndim == 2 and audio.shape[0] <= 8 and audio.shape[1] > 8:
+    audio = audio.T
+sf.write(os.path.join(out_dir, "song.wav"), audio[:, :2],
          int(getattr(pipe, "sampling_rate", 44100)), subtype="PCM_24")
 """
 
