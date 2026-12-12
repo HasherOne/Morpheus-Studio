@@ -54,7 +54,7 @@ if os.path.isdir(VOLUME_ROOT):
     os.environ["HF_HOME"] = VOLUME_HF
 
 # Bumped on every handler change so diagnose/output can prove which code ran.
-HANDLER_VERSION = "deep-repair-3"
+HANDLER_VERSION = "selfheal-4"
 # YuE2 semantic codec: ~25 audio tokens per second of audio.
 YUE_TOKENS_PER_S, YUE_TAIL_S, YUE_MAX_TOKENS = 25, 6.0, 20000
 YUE_SAMPLING = {"temperature": 0.95, "top_p": 0.92, "repetition_penalty": 1.12}
@@ -183,21 +183,42 @@ if not os.path.isdir(model):
     snaps = sorted(glob.glob(pat), key=os.path.getmtime)
     assert snaps, f"{model} non trovato in {pat} — lancia prima un job download"
     model = snaps[-1]
-# Self-heal: the volume FS can leave modular_model_index.json as a non-file
-# stub — materialize it from the raw repo if so (2.4 KB, one request).
-idx = os.path.join(model, "modular_model_index.json")
-try:
-    json.loads(open(idx, encoding="utf-8").read()) if os.path.isfile(idx) else (_ for _ in ()).throw(OSError())
-except Exception:
-    import shutil, urllib.request
-    if os.path.isdir(idx):
-        shutil.rmtree(idx)
-    elif os.path.lexists(idx):
-        os.remove(idx)
+# Self-heal: the volume FS can leave entries that list fine but aren't real
+# files (dir stubs, LFS pointers, dangling links) — from_pretrained finds
+# them yet components come back empty. Walk the snapshot, fix every entry
+# that fails isfile/json-parse by re-fetching it over plain HTTP.
+import shutil, urllib.request
+repo = os.environ["MINIMAX_MODEL"]
+def _fetch(rel, dest):
+    if os.path.isdir(dest):
+        shutil.rmtree(dest)
+    elif os.path.lexists(dest):
+        os.remove(dest)
     data = urllib.request.urlopen(
-        f"https://huggingface.co/{os.environ['MINIMAX_MODEL']}/resolve/main/modular_model_index.json",
-        timeout=30).read()
-    open(idx, "wb").write(data)
+        f"https://huggingface.co/{repo}/resolve/main/{rel}", timeout=300).read()
+    with open(dest, "wb") as f:
+        f.write(data)
+for dirpath, dirs, files in os.walk(model):
+    for n in list(dirs):
+        if n.endswith((".json", ".txt", ".jinja", ".md", ".model")):
+            p = os.path.join(dirpath, n)
+            try:
+                _fetch(os.path.relpath(p, model), p)
+            except Exception:
+                pass
+    for n in files:
+        p = os.path.join(dirpath, n)
+        bad = not (os.path.isfile(p) and os.path.getsize(p) > 0)
+        if not bad and n.endswith(".json"):
+            try:
+                json.loads(open(p, encoding="utf-8").read())
+            except Exception:
+                bad = True
+        if bad:
+            try:
+                _fetch(os.path.relpath(p, model), p)
+            except Exception:
+                pass
 manager = ComponentsManager()
 manager.enable_auto_cpu_offload(device="cuda")
 pipe = ModularPipeline.from_pretrained(model, components_manager=manager)
