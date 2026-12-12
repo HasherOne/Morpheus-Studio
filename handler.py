@@ -20,6 +20,7 @@ isolation install_engines.bat uses locally — via the runner strings below.
 from __future__ import annotations
 
 import base64
+import glob
 import io
 import json
 import os
@@ -54,7 +55,7 @@ if os.path.isdir(VOLUME_ROOT):
     os.environ["HF_HOME"] = VOLUME_HF
 
 # Bumped on every handler change so diagnose/output can prove which code ran.
-HANDLER_VERSION = "stages-6"
+HANDLER_VERSION = "heal-all-7"
 # YuE2 semantic codec: ~25 audio tokens per second of audio.
 YUE_TOKENS_PER_S, YUE_TAIL_S, YUE_MAX_TOKENS = 25, 6.0, 20000
 YUE_SAMPLING = {"temperature": 0.95, "top_p": 0.92, "repetition_penalty": 1.12}
@@ -83,10 +84,83 @@ def _load(engine: str):
     return _state[engine]
 
 
+def _snapshot_dir(repo: str) -> str | None:
+    """Latest on-disk snapshot of a repo inside the HF cache (or volume)."""
+    pat = os.path.join(os.environ["HF_HOME"], "hub",
+                       "models--" + repo.replace("/", "--"), "snapshots", "*")
+    snaps = sorted(glob.glob(pat), key=os.path.getmtime)
+    return snaps[-1] if snaps else None
+
+
+def _entry_kind(p: str) -> str:
+    return ("dir" if os.path.isdir(p) else "link" if os.path.islink(p)
+            else "file" if os.path.isfile(p) else "missing")
+
+
+_FILE_SUFFIXES = (".json", ".txt", ".jinja", ".md", ".model", ".tiktoken",
+                  ".wav", ".pth", ".safetensors", ".bin", ".pt", ".jsonl")
+
+
+def _heal_snapshot(repo: str, snap: str) -> dict:
+    """Deep-verify a snapshot dir: network volumes can leave entries that list
+    fine but aren't regular files (dir stubs, dangling links, LFS pointers)
+    which silently break loaders. Re-materializes bad entries over plain HTTP
+    and validates every JSON. Returns fixed/dead/big_bad lists."""
+    import json as _json, shutil, urllib.request
+
+    def _fetch(rel: str, p: str) -> None:
+        data = urllib.request.urlopen(
+            f"https://huggingface.co/{repo}/resolve/main/{rel}", timeout=300).read()
+        if os.path.isdir(p):
+            shutil.rmtree(p)
+        elif os.path.lexists(p):
+            os.remove(p)
+        with open(p, "wb") as f:
+            f.write(data)
+
+    fixed, dead, big_bad = [], [], []
+    for dirpath, dirs, files in os.walk(snap):
+        for name in dirs:  # a file-looking name that is actually a directory
+            if not name.endswith(_FILE_SUFFIXES):
+                continue
+            p, rel = os.path.join(dirpath, name), os.path.relpath(
+                os.path.join(dirpath, name), snap)
+            try:
+                _fetch(rel, p)
+                (fixed if os.path.isfile(p) else dead).append(rel)
+            except Exception as exc:
+                dead.append(f"{rel}: {type(exc).__name__}")
+        for name in files:
+            p, rel = os.path.join(dirpath, name), os.path.relpath(
+                os.path.join(dirpath, name), snap)
+            bad = not (os.path.isfile(p) and os.path.getsize(p) > 0)
+            if not bad and name.endswith(".json"):
+                try:
+                    _json.loads(open(p, encoding="utf-8").read())
+                except Exception:
+                    bad = True
+            if not bad:
+                continue
+            try:
+                if not os.path.isfile(p) and name.endswith(
+                        (".safetensors", ".pth", ".bin", ".pt")):
+                    big_bad.append(rel)
+                    continue
+                _fetch(rel, p)
+                (fixed if os.path.isfile(p) else dead).append(rel)
+            except Exception as exc:
+                dead.append(f"{rel}: {type(exc).__name__}")
+    return {"fixed": fixed[:60], "dead": dead[:40], "big_bad": big_bad[:40]}
+
+
 def _load_yue():
     import torch  # noqa: F401
     from yue2 import YuE2Pipeline
 
+    for repo in (YUE_MODEL, YUE_VAE):  # same FS disease as MiniMax — heal first
+        snap = _snapshot_dir(repo)
+        if snap:
+            _heal_snapshot(repo, snap)
     # BF16 weights, no quantization, everything resident on the cloud GPU.
     return YuE2Pipeline.from_pretrained(YUE_MODEL, device="cuda", quantization="none",
                                         low_vram=False, progress=True)
@@ -96,6 +170,9 @@ def _load_musicgen():
     import torch
     from transformers import AutoProcessor, MusicgenForConditionalGeneration
 
+    snap = _snapshot_dir(MUSICGEN_MODEL)
+    if snap:
+        _heal_snapshot(MUSICGEN_MODEL, snap)
     processor = AutoProcessor.from_pretrained(MUSICGEN_MODEL)
     model = MusicgenForConditionalGeneration.from_pretrained(
         MUSICGEN_MODEL, torch_dtype=torch.bfloat16).to("cuda").eval()
@@ -426,79 +503,26 @@ def _handle(job: dict) -> dict:
             return {"error": f"{type(exc).__name__}: {exc}",
                     "trace": traceback.format_exc()[-2000:]}
     if inp.get("repair"):
-        # Deep-verify the on-volume snapshot: some network filesystems leave
-        # entries that list fine but aren't regular files (dir stubs, LFS
-        # pointer files, dangling blob links) which silently break
-        # from_pretrained. Every entry is stat'ed, every JSON is parsed, and
-        # bad entries are materialized from blobs/ or re-fetched over plain
-        # HTTP. Reports per-entry types so nothing is left to guesswork.
-        import glob, json as _json, shutil, urllib.request
+        # Deep-verify the on-volume snapshots for the engine (all its repos):
+        # entries that list fine but aren't regular files break loaders
+        # silently. See _heal_snapshot for the fix strategy.
         if not os.path.isdir(VOLUME_ROOT):
             return {"error": "nessun network volume su /runpod-volume"}
-        repo = _ENGINE_MODELS.get(inp["repair"], [inp["repair"]])[0]
-        snaps = sorted(glob.glob(os.path.join(
-            VOLUME_HF, "hub", "models--" + repo.replace("/", "--"), "snapshots", "*")),
-            key=os.path.getmtime)
-        if not snaps:
-            return {"error": f"nessuno snapshot per {repo} — lancia prima download"}
-        snap = snaps[-1]
-        fixed, dead, big_bad = [], [], []
-
-        def _replace(rel, p):
-            tgt = os.path.join(dirpath, os.readlink(p)) if os.path.islink(p) else ""
-            if os.path.isfile(tgt) and os.path.getsize(tgt) > 0:
-                os.remove(p)
-                shutil.copy2(tgt, p)
-                return
-            url = f"https://huggingface.co/{repo}/resolve/main/{rel}"
-            data = urllib.request.urlopen(url, timeout=300).read()
-            if os.path.isdir(p):
-                shutil.rmtree(p)
-            elif os.path.lexists(p):
-                os.remove(p)
-            with open(p, "wb") as f:
-                f.write(data)
-
-        def _kind(p):
-            return ("dir" if os.path.isdir(p) else "link" if os.path.islink(p)
-                    else "file" if os.path.isfile(p) else "missing")
-
-        for dirpath, dirs, files in os.walk(snap):
-            for name in dirs:
-                # A "file-looking" name that is actually a directory — the FS
-                # broke the snapshot entry; re-materialize it over HTTP.
-                if name.endswith((".json", ".safetensors", ".pth", ".bin",
-                                  ".txt", ".jinja", ".md", ".wav")):
-                    p = os.path.join(dirpath, name)
-                    rel = os.path.relpath(p, snap)
-                    try:
-                        _replace(rel, p)
-                        (fixed if os.path.isfile(p) else dead).append(rel)
-                    except Exception as exc:
-                        dead.append(f"{rel}: {type(exc).__name__}")
-            for name in files:
-                p = os.path.join(dirpath, name)
-                rel = os.path.relpath(p, snap)
-                ok = os.path.isfile(p) and os.path.getsize(p) > 0
-                if ok and name.endswith(".json"):
-                    try:
-                        _json.loads(open(p, encoding="utf-8").read())
-                    except Exception:
-                        ok = False
-                if ok:
-                    continue
-                try:
-                    if not os.path.isfile(p) and name.endswith((".safetensors", ".pth", ".bin")):
-                        big_bad.append(rel)
-                        continue
-                    _replace(rel, p)
-                    (fixed if os.path.isfile(p) else dead).append(rel)
-                except Exception as exc:
-                    dead.append(f"{rel}: {type(exc).__name__}")
-        types = {n: _kind(os.path.join(snap, n)) for n in sorted(os.listdir(snap))}
-        return {"snapshot": snap, "root_types": types, "fixed": fixed[:60],
-                "dead": dead[:40], "big_bad": big_bad[:40],
-                "index_ok": os.path.isfile(os.path.join(snap, "modular_model_index.json"))}
+        models = _ENGINE_MODELS.get(inp["repair"], [inp["repair"]])
+        out: dict[str, Any] = {}
+        for repo in models:
+            snap = _snapshot_dir(repo)
+            if not snap:
+                out[repo] = {"error": "nessuno snapshot — lancia prima download"}
+                continue
+            rep = _heal_snapshot(repo, snap)
+            rep["snapshot"] = snap
+            rep["root_types"] = {n: _entry_kind(os.path.join(snap, n))
+                                 for n in sorted(os.listdir(snap))}
+            rep["index_ok"] = os.path.isfile(
+                os.path.join(snap, "modular_model_index.json"))
+            out[repo] = rep
+        return out[models[0]] if len(out) == 1 else out
     engine = inp.get("engine") or os.environ.get("RUNPOD_ENGINE", "yue")
     try:
         progress: Progress = lambda f, m: _progress(job, f, m)  # noqa: E731
