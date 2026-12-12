@@ -1,5 +1,5 @@
 FROM runpod/pytorch:2.8.0-py3.11-cuda12.8.1-cudnn-devel-ubuntu22.04
-ENV PYTHONUNBUFFERED=1 HF_HOME=/runpod-volume/hf RUNPOD_ENGINE=yue
+ENV PYTHONUNBUFFERED=1 HF_HOME=/opt/hf RUNPOD_ENGINE=yue
 RUN apt-get update && apt-get install -y --no-install-recommends git ffmpeg libsndfile1 && rm -rf /var/lib/apt/lists/*
 # torch 2.10.0 cu128 — YuE2's pinned torch, same wheel index as install_engines.bat.
 RUN pip install --no-cache-dir torch==2.10.0 --index-url https://download.pytorch.org/whl/cu128
@@ -24,6 +24,10 @@ RUN set -ex \
     && python -c "from transformers import GenerationMixin, PretrainedConfig, PreTrainedModel; print('OK core')" \
     && python -c "from transformers import AutoProcessor, MusicgenForConditionalGeneration; print('OK musicgen')" \
     && python -c "from yue2 import YuE2Pipeline; print('OK yue2')"
+# Pre-fetch the model weights INTO the image (~8 GB): a cold worker would
+# otherwise burn the whole job budget on the HF download and hit Max Job Time.
+# Download happens once, here, at build time. Add more engines the same way.
+RUN python -c "from huggingface_hub import snapshot_download; snapshot_download('m-a-p/YuE2-3B'); snapshot_download('m-a-p/YuE2-Vae'); print('yue2 weights cached')"
 # MiniMax Music 3 isolated env: torch 2.7.1 + diffusers + transformers (new stack).
 RUN pip install --no-cache-dir uv \
     && uv venv -q --python 3.11 /opt/venvs/minimax \
