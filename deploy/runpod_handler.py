@@ -55,7 +55,7 @@ if os.path.isdir(VOLUME_ROOT):
     os.environ["HF_HOME"] = VOLUME_HF
 
 # Bumped on every handler change so diagnose/output can prove which code ran.
-HANDLER_VERSION = "ogg-subproc-8"
+HANDLER_VERSION = "cleanup-9"
 # YuE2 semantic codec: ~25 audio tokens per second of audio.
 YUE_TOKENS_PER_S, YUE_TAIL_S, YUE_MAX_TOKENS = 25, 6.0, 20000
 YUE_SAMPLING = {"temperature": 0.95, "top_p": 0.92, "repetition_penalty": 1.12}
@@ -552,6 +552,53 @@ def _handle(job: dict) -> dict:
                 os.path.join(snap, "modular_model_index.json"))
             out[repo] = rep
         return out[models[0]] if len(out) == 1 else out
+    if inp.get("cleanup"):
+        # Free the volume: healed snapshots hold real files now, so the old
+        # blobs/ dirs (one full copy of every repo) are dead weight — except
+        # entries still symlinked into blobs, which get materialized first.
+        if not os.path.isdir(VOLUME_ROOT):
+            return {"error": "nessun network volume su /runpod-volume"}
+        import shutil
+        hub = os.path.join(VOLUME_HF, "hub")
+        materialized, link_errors = 0, 0
+        for snap in glob.glob(os.path.join(hub, "models--*", "snapshots", "*")):
+            for dirpath, _dirs, files in os.walk(snap):
+                for name in files:
+                    p = os.path.join(dirpath, name)
+                    if not os.path.islink(p):
+                        continue
+                    try:
+                        tgt = os.readlink(p)
+                        if not os.path.isabs(tgt):
+                            tgt = os.path.normpath(os.path.join(dirpath, tgt))
+                        if os.path.isfile(tgt):
+                            tmp = p + ".materializing"
+                            with open(tgt, "rb") as s, open(tmp, "wb") as d:
+                                shutil.copyfileobj(s, d)
+                            os.replace(tmp, p)
+                            materialized += 1
+                        else:
+                            link_errors += 1
+                    except Exception:
+                        link_errors += 1
+        freed, removed = 0, 0
+        for blobs in glob.glob(os.path.join(hub, "models--*", "blobs")):
+            try:
+                sz = sum(os.path.getsize(os.path.join(dp, f))
+                         for dp, _ds, fs in os.walk(blobs) for f in fs)
+                shutil.rmtree(blobs)
+                freed, removed = freed + sz, removed + 1
+            except Exception:
+                pass
+        for stale in glob.glob(os.path.join(hub, "models--*", ".no_exist")):
+            try:
+                shutil.rmtree(stale)
+            except Exception:
+                pass
+        return {"materialized_links": materialized,
+                "dead_links": link_errors,
+                "blobs_removed": removed,
+                "freed_gb": round(freed / 1e9, 1)}
     engine = inp.get("engine") or os.environ.get("RUNPOD_ENGINE", "yue")
     try:
         progress: Progress = lambda f, m: _progress(job, f, m)  # noqa: E731
