@@ -55,7 +55,7 @@ if os.path.isdir(VOLUME_ROOT):
     os.environ["HF_HOME"] = VOLUME_HF
 
 # Bumped on every handler change so diagnose/output can prove which code ran.
-HANDLER_VERSION = "heal-all-7"
+HANDLER_VERSION = "ogg-subproc-8"
 # YuE2 semantic codec: ~25 audio tokens per second of audio.
 YUE_TOKENS_PER_S, YUE_TAIL_S, YUE_MAX_TOKENS = 25, 6.0, 20000
 YUE_SAMPLING = {"temperature": 0.95, "top_p": 0.92, "repetition_penalty": 1.12}
@@ -466,13 +466,42 @@ def _diagnose() -> dict:
 def _bucket_url(data: bytes, fmt: str, job: dict) -> str | None:
     """Upload the rendered file to the endpoint's S3-compatible bucket and get
     a presigned download URL. Requires BUCKET_ENDPOINT_URL / BUCKET_ACCESS_KEY_ID /
-    BUCKET_SECRET_ACCESS_KEY configured on the endpoint; returns None otherwise."""
+    BUCKET_SECRET_ACCESS_KEY configured on the endpoint; returns None otherwise.
+    Without the env, rp_upload "uploads" to a local folder and returns a disk
+    path the client cannot fetch — only accept a real http(s) URL back."""
+    if not os.environ.get("BUCKET_ENDPOINT_URL"):
+        return None
     try:
         from runpod.serverless.utils import rp_upload
         name = f"morpheus_{job.get('id', 'job')}.{fmt}"
-        return rp_upload.upload_file_to_bucket(name, data)
+        url = rp_upload.upload_file_to_bucket(name, data)
+        return url if isinstance(url, str) and url.startswith("http") else None
     except Exception:
         return None
+
+
+def _ogg_bytes(raw: bytes, fmt: str) -> bytes | None:
+    """Re-encode the rendered audio as OGG Vorbis via an ffmpeg child process.
+
+    Runs out-of-process on purpose: a C-level crash in the encoder (the
+    exit-139 the worker kept dying with right after rp_upload) kills the
+    child, not the worker — so the job can still return a clean error."""
+    try:
+        with tempfile.TemporaryDirectory() as td:
+            src = os.path.join(td, f"in.{fmt}")
+            dst = os.path.join(td, "out.ogg")
+            with open(src, "wb") as fh:
+                fh.write(raw)
+            proc = subprocess.run(
+                ["ffmpeg", "-v", "error", "-y", "-i", src,
+                 "-vn", "-c:a", "libvorbis", "-q:a", "4", dst],
+                capture_output=True, timeout=300)
+            if proc.returncode == 0 and os.path.isfile(dst):
+                with open(dst, "rb") as fh:
+                    return fh.read()
+    except Exception:
+        pass
+    return None
 
 
 # ------------------------------------------------------------------ handler
@@ -547,11 +576,15 @@ def _handle(job: dict) -> dict:
             if url:
                 return {"audio_url": url, "sample_rate": int(sr), "format": fmt,
                         "engine": engine, "seconds": round(len(audio) / int(sr), 2)}
-            # No bucket credentials: lossy but ~10x smaller transport codec.
-            buf = io.BytesIO()
-            sf.write(buf, audio, sr, format="OGG", subtype="VORBIS")
+            # No bucket credentials: lossy but ~10x smaller transport codec,
+            # encoded in a child so a libvorbis segv can't kill the worker.
+            ogg = _ogg_bytes(buf.getvalue(), fmt)
+            if ogg is None:
+                return {"error": "audio troppo grande per l'output RunPod e "
+                                 "encode OGG fallita sul worker — configura il "
+                                 "bucket S3 dell'endpoint (BUCKET_*) o riduci la durata"}
             fmt = "ogg"
-            b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+            b64 = base64.b64encode(ogg).decode("ascii")
             if len(b64) > MAX_INLINE_B64:
                 return {"error": f"audio troppo grande per l'output RunPod "
                                  f"({len(b64) // 10**6} MB base64) — configura il "
