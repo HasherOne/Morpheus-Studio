@@ -1,57 +1,84 @@
 # Morpheus Studio
 
-DAW locale con AI per Rap, Trap e Hip-Hop. Backend **FastAPI** + frontend **React/Tailwind**, con un **Neuromorphic Memory Manager** pensato per RTX 4070 Ti SUPER (16 GB VRAM).
+[Italiano](README.it.md)
 
-## Installazione (Windows)
+AI-powered local DAW for Rap, Trap and Hip-Hop production. FastAPI backend + React/Tailwind frontend, built around a **Neuromorphic Memory Manager** designed to fit large generative models on a single RTX-class GPU (16 GB VRAM) — and, optionally, a **RunPod Serverless** backend that runs the same engines on cloud GPUs.
 
-Requisiti: driver NVIDIA aggiornato, **Python 3.12** (vanno bene anche 3.10–3.13), **Node.js 20+**.
+## What it does
+
+- **Full-song generation** with real engines: **YuE2**, **MiniMax-Music3**, **ACE-Step**, **MusicGen** — lyrics, style prompts, BPM/key, seeds, per-section control
+- **AI Lyricist** — 100% local via Ollama (`llama3.1:8b` by default): whole songs or single sections, syllable targets per subgenre, rhyme schemes, ad-libs
+- **Multitrack studio** — procedural test stems for 7 subgenres, stem separation with **Demucs**, timeline editor, mixer with gain/pan/analyser, WAV 24-bit / MP3 export
+- **Two execution backends** — *local* (per-engine venvs under `engines/`, GPU managed by the memory manager) or *cloud* (RunPod Serverless endpoint, selectable per project in the Production panel)
+
+## Install (Windows)
+
+Requirements: recent NVIDIA driver, **Python 3.12** (3.10–3.13 work), **Node.js 20+**.
 
 ```bat
-install.bat     :: venv, PyTorch CUDA 12.x (cu126), dipendenze, build del frontend
-start.bat       :: avvia lo studio su http://127.0.0.1:8000
-dev.bat         :: modalità sviluppo (uvicorn --reload + Vite su :5173)
+install.bat     :: venv, PyTorch CUDA 12.x (cu126), dependencies, frontend build
+start.bat       :: starts the studio on http://127.0.0.1:8000
+dev.bat         :: dev mode (uvicorn --reload + Vite on :5173)
 ```
 
-Per un canale CUDA diverso: `set MORPHEUS_CUDA=cu128` prima di `install.bat`.
+For a different CUDA channel: `set MORPHEUS_CUDA=cu128` before `install.bat`.
+Each AI engine is installed into its own venv by `install_engines.bat` (YuE2, MiniMax, ACE-Step, MusicGen, Demucs) — they have mutually incompatible dependency pins, so isolation is intentional.
 
-## Architettura
+## RunPod cloud execution
+
+`handler.py` + `Dockerfile` (repo root) build a RunPod Serverless worker image. The worker bootstrap (`bootstrap.py`) fetches the latest `handler.py` from this repo at every cold start, so handler fixes ship with a plain `git push` — private forks need a `HANDLER_TOKEN` env var (read-only PAT) on the endpoint.
+
+- Engine weights live on a **network volume** mounted at `/runpod-volume` (HF cache layout), hydrated once with `{"input": {"download": "yue"|"minimax"|...}}`
+- MiniMax runs in an isolated interpreter (`/opt/venvs/minimax`, diffusers stack) since its pins conflict with the main transformers 4.x env
+- Audio comes back inline as base64 (FLAC ≤ 8 MB, OGG fallback via ffmpeg), or via an S3 bucket if `BUCKET_*` env vars are set
+- The studio client polls `/status`, decodes `audio_b64`/`audio_url`, and reports live generation stages
+
+## Architecture
 
 ```
 backend/app
 ├── core/memory_manager.py   Neuromorphic Memory Manager (lazy load → compute → unload → purge)
-├── core/nodes.py            Nodi neurali registrati (Test Synth, Tensor Probe, Lyricist, MusicGen, ACE-Step, Demucs)
-├── core/telemetry.py        VRAM/GPU via NVML, RAM/CPU via psutil, allocator torch
-├── core/events.py, jobs.py  Event bus + job asincroni → WebSocket /ws
-├── music/                   Preset sottogeneri, teoria musicale, motore DSP per gli stem di test
-├── services/                Progetti, mixdown, export WAV 24-bit / MP3 320 kbps
-└── api/                     Route REST
+├── core/nodes.py            Registered neural nodes (Test Synth, Tensor Probe, Lyricist, MusicGen, ACE-Step, Demucs)
+├── core/telemetry.py        VRAM/GPU via NVML, RAM/CPU via psutil, torch allocator
+├── core/events.py, jobs.py  Event bus + async jobs → WebSocket /ws
+├── engines/                 Production pipeline, engine nodes, vocal chain, RunPod client
+├── music/                   Subgenre presets, music theory, DSP engine for test stems
+├── services/                Projects, mixdown, WAV 24-bit / MP3 320 kbps export
+└── api/                     REST routes
+backend/workers/             Per-engine local workers (yue, minimax, acestep)
 frontend/src
-├── store/useStudio.ts       Stato Zustand + WebSocket live
-├── lib/audioEngine.ts       Motore Web Audio multitraccia (gain → pan → analyser → master → limiter)
-└── components/              Header + telemetria, pannello stile, timeline Wavesurfer, mixer, editor testi, nodi
+├── store/useStudio.ts       Zustand state + live WebSocket
+├── lib/audioEngine.ts       Web Audio multitrack engine (gain → pan → analyser → master → limiter)
+└── components/              Header + telemetry, style panel, Wavesurfer timeline, mixer, lyric editor, nodes
 ```
 
 ### Neuromorphic Memory Manager
-- Nessun modello resta in VRAM. Ogni azione chiama `memory.activate(node)`, che:
-  1. acquisisce un lock globale sulla GPU (un solo nodo attivo alla volta),
-  2. carica il modello sul device scelto (CUDA se c'è VRAM libera, altrimenti CPU) nella precisione configurata (`fp16`/`bf16`/`fp8`/`int8`/`int4`),
-  3. esegue il calcolo,
-  4. scarica il modello, poi chiama `gc.collect()`, `torch.cuda.synchronize()`, `torch.cuda.empty_cache()`, `torch.cuda.ipc_collect()`,
-  5. torna allo stato *dormant*.
-- Al boot: TF32 attivo, cuDNN benchmark attivo e un tetto VRAM per processo (`MORPHEUS_VRAM_CEILING`, default 0.92).
-- Gli eventi di ciclo di vita (loading / active / releasing / dormant) e la telemetria ogni 0,5 s arrivano alla UI via WebSocket.
 
-## AI Lyricist (Ollama, 100% locale)
+- No model stays resident in VRAM. Every action calls `memory.activate(node)`, which:
+  1. takes a global GPU lock (one active node at a time),
+  2. loads the model on the chosen device (CUDA if VRAM is free, else CPU) at the configured precision (`fp16`/`bf16`/`fp8`/`int8`/`int4`),
+  3. runs the computation,
+  4. unloads, then `gc.collect()`, `torch.cuda.synchronize()`, `torch.cuda.empty_cache()`, `torch.cuda.ipc_collect()`,
+  5. returns to *dormant*.
+- At boot: TF32 on, cuDNN benchmark on, per-process VRAM ceiling (`MORPHEUS_VRAM_CEILING`, default 0.92).
+- Lifecycle events (loading / active / releasing / dormant) and 0.5 s telemetry stream to the UI over WebSocket.
 
-Richiede [Ollama](https://ollama.com) in esecuzione e il modello scaricato (`ollama pull llama3.1:8b`, oppure il pulsante *Scarica* nella UI).
+## AI Lyricist (Ollama, 100% local)
 
-- Il nodo `lyricist` segue lo stesso ciclo del Memory Manager: warm-up del modello in VRAM → scrittura in streaming → `keep_alive=0` (Ollama scarica i pesi) → purge → *dormant*.
-- Genera tutto il brano o una singola sezione (*Rigenera*), con target di sillabe per sottostile, rime finali/interne, ad-libs e una riga `FLOW:` di interpretazione.
-- Nella UI si scelgono modello (tutti quelli installati in Ollama), tema, lingua (IT/EN) e creatività.
-- Variabili: `OLLAMA_HOST` (default `http://127.0.0.1:11434`), `MORPHEUS_LYRICIST_MODEL`, `MORPHEUS_LYRICIST_CTX`.
+Requires [Ollama](https://ollama.com) running and the model pulled (`ollama pull llama3.1:8b`, or the *Download* button in the UI).
 
-## Stato
+- Follows the same Memory Manager lifecycle: model warm-up → streaming generation → `keep_alive=0` → purge → *dormant*.
+- Generates a whole song or a single section (*Regenerate*), with per-subgenre syllable targets, end/internal rhymes, ad-libs and a `FLOW:` interpretation line.
+- UI picks model (any installed Ollama model), theme, language (IT/EN) and creativity.
+- Env vars: `OLLAMA_HOST` (default `http://127.0.0.1:11434`), `MORPHEUS_LYRICIST_MODEL`, `MORPHEUS_LYRICIST_CTX`.
 
-- [x] **Step 1**: architettura backend, memory manager, UI completa, stem di test procedurali per 7 sottostili, mixer, export
-- [x] **Step 2**: AI Lyricist locale via Ollama (default `llama3.1:8b`, GGUF Q4_K_M)
-- [ ] **Step 3**: MusicGen-Large, ACE-Step / YuE, separazione stem con Demucs
+## License
+
+**Apache 2.0 + Commons Clause** — see [LICENSE](LICENSE). You may freely use Morpheus Studio, including commercially exploiting the music it produces; you may not sell Morpheus Studio itself or offer it as a paid product/service.
+
+## Status
+
+- [x] **Step 1**: backend architecture, memory manager, full UI, procedural test stems for 7 subgenres, mixer, export
+- [x] **Step 2**: local AI Lyricist via Ollama (default `llama3.1:8b`, GGUF Q4_K_M)
+- [x] **Step 3**: real engines — MusicGen, ACE-Step, YuE2, MiniMax-Music3, Demucs stem separation; RunPod Serverless cloud backend
+- [ ] **Step 4**: polish — quality gates, finer per-section mixing, more subgenres
