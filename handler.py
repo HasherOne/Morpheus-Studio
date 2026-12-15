@@ -55,7 +55,7 @@ if os.path.isdir(VOLUME_ROOT):
     os.environ["HF_HOME"] = VOLUME_HF
 
 # Bumped on every handler change so diagnose/output can prove which code ran.
-HANDLER_VERSION = "cleanup-9"
+HANDLER_VERSION = "yue-quant-10"
 # YuE2 semantic codec: ~25 audio tokens per second of audio.
 YUE_TOKENS_PER_S, YUE_TAIL_S, YUE_MAX_TOKENS = 25, 6.0, 20000
 YUE_SAMPLING = {"temperature": 0.95, "top_p": 0.92, "repetition_penalty": 1.12}
@@ -77,11 +77,18 @@ def _progress(job: dict, frac: float, msg: str) -> None:
 
 
 # ------------------------------------------------------------------ loaders
-def _load(engine: str):
-    """Lazy per-engine model cache: weights are loaded once per warm worker."""
-    if engine not in _state:
-        _state[engine] = _LOADERS[engine]()
-    return _state[engine]
+def _load(engine: str, inp: dict | None = None):
+    """Lazy per-engine model cache: weights are loaded once per warm worker.
+
+    YuE2 also keys on the AR quantization: ``"quant": "fp8"`` in the input (or
+    the ``YUE_QUANT`` env) loads the FP8 AR stage — same draw family as the
+    local worker, which uses fp8. bf16 and fp8 pipes can coexist in VRAM."""
+    quant = ((inp or {}).get("quant") or os.environ.get("YUE_QUANT") or "none") \
+        if engine == "yue" else "none"
+    key = engine if quant == "none" else f"{engine}:{quant}"
+    if key not in _state:
+        _state[key] = _LOADERS[engine](quant)
+    return _state[key]
 
 
 def _snapshot_dir(repo: str) -> str | None:
@@ -153,7 +160,7 @@ def _heal_snapshot(repo: str, snap: str) -> dict:
     return {"fixed": fixed[:60], "dead": dead[:40], "big_bad": big_bad[:40]}
 
 
-def _load_yue():
+def _load_yue(quant: str = "none"):
     import torch  # noqa: F401
     from yue2 import YuE2Pipeline
 
@@ -161,12 +168,13 @@ def _load_yue():
         snap = _snapshot_dir(repo)
         if snap:
             _heal_snapshot(repo, snap)
-    # BF16 weights, no quantization, everything resident on the cloud GPU.
-    return YuE2Pipeline.from_pretrained(YUE_MODEL, device="cuda", quantization="none",
+    # BF16 weights resident on the cloud GPU; the AR stage can run fp8 (like the
+    # local worker) — a different numeric family, so a different draw per seed.
+    return YuE2Pipeline.from_pretrained(YUE_MODEL, device="cuda", quantization=quant,
                                         low_vram=False, progress=True)
 
 
-def _load_musicgen():
+def _load_musicgen(quant: str = "none"):
     import torch
     from transformers import AutoProcessor, MusicgenForConditionalGeneration
 
@@ -603,7 +611,7 @@ def _handle(job: dict) -> dict:
     try:
         progress: Progress = lambda f, m: _progress(job, f, m)  # noqa: E731
         if engine in _LOADERS:
-            audio, sr = _RENDERERS[engine](_load(engine), inp, progress)
+            audio, sr = _RENDERERS[engine](_load(engine, inp), inp, progress)
         elif engine in _ISOLATED:
             audio, sr = _run_isolated(engine, *_ISOLATED[engine], inp, progress)
         else:
