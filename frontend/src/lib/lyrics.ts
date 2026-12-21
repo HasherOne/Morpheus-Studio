@@ -67,10 +67,38 @@ export function analyzeBars(text: string): BarInfo[] {
 
 export const RHYME_COLORS = ['#b14bff', '#22e5ff', '#f472b6', '#facc15', '#34d399', '#fb923c', '#818cf8', '#f87171']
 
+/** Italian word sets shared with the backend breath rules (prompts._WEAK_END/_PREPS/_BREATH_START). */
+const WEAK_END = new Set('a di da in con su per tra fra e ed o ma se che il lo la i gli le un una del della nel nella sul non più come quando dove mi ti si ci vi ne li'.split(' '))
+const PREPS = new Set('di a da in con su per tra fra del dello della dei nel nello nella sul sullo sulla al allo alla dal dallo dalla col coi'.split(' '))
+const BREATH_START = new Set('e ed o ma che se né come quando dove mentre insieme però poi dopo senza dentro fuori sotto sopra dietro contro verso fino anche pure ancora sempre mai già non qui là quasi'.split(' '))
+
+/** Micro-suspense comma before the landing tail (4-8 syllables) in Italian bars over ~11
+    syllables that don't already carry one — the singer's breath before the rhyme lands.
+    Same rule the engines apply server-side; a comma written by hand always wins. */
+export function internalBreath(bar: string): string {
+  const words = bar.split(' ')
+  if (words.length < 4 || bar.includes(',') || countSyllables(bar) <= 11) return bar
+  const total = countSyllables(bar)
+  let acc = 0, cut = 0, best = 1e9
+  for (let i = 1; i < words.length; i++) {
+    acc += countSyllables(words[i - 1])
+    const tail = total - acc
+    let score = tail >= 4 && tail <= 8 ? 0 : Math.min(Math.abs(tail - 4), Math.abs(tail - 8))
+    if (WEAK_END.has(words[i - 1].replace(/,$/, '').toLowerCase())) score += 5
+    if (BREATH_START.has(words[i].toLowerCase())) score -= 2
+    if (PREPS.has(words[i].toLowerCase())) score += 3
+    if (acc < 3 || tail < 3) score += 4
+    if (score <= best) { cut = i; best = score }
+  }
+  if (!cut) return bar
+  return words.slice(0, cut).join(' ').replace(/,$/, '') + ', ' + words.slice(cut).join(' ')
+}
+
 /** "Pulisci per Voce": drop ad-libs and mark the AABB phrasing — the first bar of every
     couplet ends with a comma (suspension), the rhyming second with a full stop (closure).
-    Bars are never split; blank lines are kept. Same rule the engines apply server-side. */
-export function cleanForVoice(text: string): string {
+    Long Italian bars also get the internal breath comma. Bars are never split; blank
+    lines are kept. Same rule the engines apply server-side. */
+export function cleanForVoice(text: string, lang: string = 'it'): string {
   const out = text.split('\n')
   const idx: number[] = []
   out.forEach((line, i) => {
@@ -81,7 +109,7 @@ export function cleanForVoice(text: string): string {
     const bar = line.replace(ADLIB_RE, ' ').replace(/\s*[!?]{2,}/g, '.').replace(/\s+/g, ' ').replace(/[\s,.;:!?…-]+$/, '').trim()
     if (bar) {
       idx.push(i)
-      out[i] = bar.replace(/\s+([,.;:!?])/g, '$1')
+      out[i] = (lang === 'it' ? internalBreath(bar) : bar).replace(/\s+([,.;:!?])/g, '$1')
     } else {
       out[i] = ''
     }

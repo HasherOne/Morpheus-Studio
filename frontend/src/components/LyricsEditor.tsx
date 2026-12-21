@@ -218,7 +218,7 @@ export function LyricsEditor() {
   const [sel, setSel] = useState<number | 'all'>('all')
   const cleanVoice = () => {
     const sections = lyricsFromStructure(structure, project?.lyrics.sections ?? [])
-    setLyrics(sections.map((s, i) => (sel === 'all' || sel === i ? { ...s, text: cleanForVoice(s.text) } : s)))
+    setLyrics(sections.map((s, i) => (sel === 'all' || sel === i ? { ...s, text: cleanForVoice(s.text, lyricOpts.language) } : s)))
   }
   const style = catalog?.substyles.find((s) => s.id === substyle)
   const writingJob = activeJob?.kind === 'lyrics' ? activeJob : null
