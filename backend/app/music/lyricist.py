@@ -121,7 +121,7 @@ def messages(ctx: SongContext, task: SectionTask) -> list[dict[str, str]]:
     """System rules + one short example exchange (pins the output format) + the real request."""
     code = lp.lang(ctx.language)
     ex_user, plan, flow = lp.DEMO[code]
-    bars = "\n".join(line.rstrip(",.;") for line in lp.EXAMPLES[code].splitlines())
+    bars = lp.EXAMPLES[code].strip()
     return [
         {"role": "system", "content": system_prompt(ctx)},
         {"role": "user", "content": ex_user},

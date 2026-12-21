@@ -19,6 +19,9 @@ YUE_DICTION_IT = ("natural italian vocals, relaxed conversational flow, "
 PHRASING = "steady rhythmic pocket, clean phrasing"
 RAGE_IT_VOCAL = ("hard aggressive Italian rap vocals, powerful clear diction, heavy rhythmic flow, "
                  "no vocal distortion, no screaming, no autotune")
+NUMETAL_IT_VOCAL = ("intense Italian nu metal vocals, rhythmic rap verses, melodic anthemic choruses, "
+                    "clear diction, no screaming, no autotune")
+SUBSTYLE_VOCAL_IT = {"rage_trap": RAGE_IT_VOCAL, "nu_metal_trap": NUMETAL_IT_VOCAL}
 DICTION = {"it": "clear articulated Italian vocals, natural phrasing, crisp diction, front-center lead vocal",
            "en": "clear articulated English vocals, crisp diction, front-center lead rap vocal",
            "fr": "french rap, clear french pronunciation, rhythmic trap flow, dry lead vocal"}
@@ -37,11 +40,11 @@ def caption(settings: dict[str, Any], vocals: bool, language: str = "it") -> str
     if settings.get("prompt"):
         parts.append(settings["prompt"])
     parts.append(f"{settings.get('bpm', 140)} bpm, {settings.get('key', 'C Minor')}")
-    if vocals and language == "it" and settings.get("substyle") == "rage_trap":
-        parts.append(RAGE_IT_VOCAL)
+    vocal_line = SUBSTYLE_VOCAL_IT.get(settings.get("substyle", "")) if language == "it" else None
+    if vocals:
+        parts.append(vocal_line or f"male rap vocals, {DICTION.get(language, DICTION['it'])}, {PHRASING}")
     else:
-        parts.append(f"male rap vocals, {DICTION.get(language, DICTION['it'])}, {PHRASING}" if vocals
-                     else "instrumental, no vocals")
+        parts.append("instrumental, no vocals")
     return ", ".join(p.strip() for p in parts if p and p.strip())
 
 

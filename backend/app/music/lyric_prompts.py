@@ -178,6 +178,8 @@ TONE = {
            "drill": "Lessico crudo e minaccioso, frasi secche, aggressività alta, zero romanticismo.",
            "melodic_trap": "Lessico emotivo e cantabile, vocali aperte a fine barra, malinconia e ambizione.",
            "rage_trap": "Parole brevi e urlate, ripetizioni, energia punk, aggressività massima.",
+           "nu_metal_trap": "Attitudine nu metal: rabbia trattenuta, immagini fisiche e claustrofobiche, "
+                            "strofe martellanti, hook anthemico da gridare in coro.",
            "lofi": "Lessico intimo e quotidiano, tono calmo e riflessivo, immagini notturne.",
            "gfunk": "Lessico rilassato e da quartiere, groove, ironia, tono sicuro e laid-back.",
            "cloud_rap": "Lessico sognante e rarefatto, parole allungate, poche immagini forti, tono distaccato."},
@@ -185,6 +187,8 @@ TONE = {
            "drill": "Raw, menacing vocabulary, clipped phrases, high aggression, no romance.",
            "melodic_trap": "Emotional, singable vocabulary, open vowels at bar ends, melancholy and ambition.",
            "rage_trap": "Short shouted words, repetition, punk energy, maximum aggression.",
+           "nu_metal_trap": "Nu metal attitude: contained rage, physical claustrophobic imagery, "
+                            "hammering verses, an anthemic sing-along hook.",
            "lofi": "Intimate everyday vocabulary, calm reflective tone, night imagery.",
            "gfunk": "Laid-back neighbourhood vocabulary, groove, irony, confident tone.",
            "cloud_rap": "Dreamy, sparse vocabulary, stretched words, few strong images, detached tone."},
@@ -192,6 +196,8 @@ TONE = {
            "drill": "Vocabulaire cru et menaçant, phrases sèches, agressivité élevée, zéro romantisme.",
            "melodic_trap": "Vocabulaire émotif et chantable, voyelles ouvertes en fin de mesure, mélancolie et ambition.",
            "rage_trap": "Mots courts et criés, répétitions, énergie punk, agressivité maximale.",
+           "nu_metal_trap": "Attitude nu metal : rage contenue, images physiques et claustrophobes, "
+                            "couplets martelés, hook anthemique à chanter en chœur.",
            "lofi": "Vocabulaire intime et quotidien, ton calme et réfléchi, images nocturnes.",
            "gfunk": "Vocabulaire détendu de quartier, groove, ironie, ton sûr et laid-back.",
            "cloud_rap": "Vocabulaire rêveur et épuré, mots étirés, peu d'images fortes, ton détaché."},
