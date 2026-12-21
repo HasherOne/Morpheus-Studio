@@ -34,41 +34,44 @@ function SectionEditor({ index }: { index: number }) {
         streaming ? 'border-neon/70 shadow-[0_0_18px_rgba(168,85,247,0.35)]' : queued ? 'border-neon/30' : 'border-edge',
       )}
     >
-      <div className="flex flex-wrap items-center gap-2 border-b border-edge px-3 py-1.5">
-        <span className="h-3 w-1 rounded-full" style={{ background: SECTION_COLORS[sec.type] }} />
-        <span className="text-xs font-semibold">{sec.name}</span>
-        <span className="chip whitespace-nowrap">{filled}/{target} barre</span>
-        <span className="chip whitespace-nowrap" title={range ? `Target sottostile: ${range[0]}-${range[1]} sillabe` : undefined}>
-          ~{avg} sill/barra{range && <span className="text-mist/60">&nbsp;· {range[0]}-{range[1]}</span>}
-        </span>
-        {streaming ? (
-          <span className="ml-auto flex items-center gap-1 text-[10px] text-neon-soft">
-            <Loader2 size={11} className="animate-spin" /> scrivo…
+      <div className="border-b border-edge px-3 py-1.5">
+        <div className="flex items-center gap-2">
+          <span className="h-3 w-1 rounded-full" style={{ background: SECTION_COLORS[sec.type] }} />
+          <span className="text-xs font-semibold">{sec.name}</span>
+          <span className="chip whitespace-nowrap">{filled}/{target} barre</span>
+          <span className="chip whitespace-nowrap" title={range ? `Target sottostile: ${range[0]}-${range[1]} sillabe` : undefined}>
+            ~{avg} sill/barra{range && <span className="text-mist/60">&nbsp;· {range[0]}-{range[1]}</span>}
           </span>
-        ) : (
-          <>
-          <button
-            className="ml-auto flex shrink-0 items-center gap-1 whitespace-nowrap text-[10px] text-mist hover:text-neon-soft disabled:opacity-40 disabled:hover:text-mist"
-            disabled={busy || !ready || !filled || filled >= target}
-            title={
-              !ready ? 'AI Lyricist non disponibile'
-                : !filled ? 'Sezione vuota: usa Rigenera'
-                : filled >= target ? `${sec.name} ha già ${target} barre`
-                : `Tiene le ${filled} barre scritte e aggiunge le ${target - filled} mancanti (stessa storia, rime AABB)`
-            }
-            onClick={() => generateLyrics([index], true)}
-          >
-            <ListPlus size={11} /> Completa
-          </button>
-          <button
-            className="flex shrink-0 items-center gap-1 whitespace-nowrap text-[10px] text-mist hover:text-neon-soft disabled:opacity-40 disabled:hover:text-mist"
-            disabled={busy || !ready}
-            title={ready ? `Riscrivi ${sec.name} con l'AI Lyricist` : 'AI Lyricist non disponibile'}
-            onClick={() => generateLyrics([index])}
-          >
-            <RefreshCw size={11} className={clsx(queued && 'animate-spin')} /> Rigenera
-          </button>
-          </>
+          {streaming && (
+            <span className="ml-auto flex items-center gap-1 text-[10px] text-neon-soft">
+              <Loader2 size={11} className="animate-spin" /> scrivo…
+            </span>
+          )}
+        </div>
+        {!streaming && (
+          <div className="mt-1 flex justify-end gap-3">
+            <button
+              className="flex shrink-0 items-center gap-1 whitespace-nowrap text-[10px] text-mist hover:text-neon-soft disabled:opacity-40 disabled:hover:text-mist"
+              disabled={busy || !ready || !filled || filled >= target}
+              title={
+                !ready ? 'AI Lyricist non disponibile'
+                  : !filled ? 'Sezione vuota: usa Rigenera'
+                  : filled >= target ? `${sec.name} ha già ${target} barre`
+                  : `Tiene le ${filled} barre scritte e aggiunge le ${target - filled} mancanti (stessa storia, rime AABB)`
+              }
+              onClick={() => generateLyrics([index], true)}
+            >
+              <ListPlus size={11} /> Completa
+            </button>
+            <button
+              className="flex shrink-0 items-center gap-1 whitespace-nowrap text-[10px] text-mist hover:text-neon-soft disabled:opacity-40 disabled:hover:text-mist"
+              disabled={busy || !ready}
+              title={ready ? `Riscrivi ${sec.name} con l'AI Lyricist` : 'AI Lyricist non disponibile'}
+              onClick={() => generateLyrics([index])}
+            >
+              <RefreshCw size={11} className={clsx(queued && 'animate-spin')} /> Rigenera
+            </button>
+          </div>
         )}
       </div>
       <div className="relative flex min-h-0 flex-1 overflow-y-auto font-mono text-[12.5px] leading-6">
