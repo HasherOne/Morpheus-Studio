@@ -153,10 +153,21 @@ def yue_line_cost(line: str, bpm: float) -> float:
 YUE_MAX_SYLLABLES = 13
 
 
+_WEAK_END = {
+    "a", "di", "da", "in", "con", "su", "per", "tra", "fra", "e", "ed", "o", "ma",
+    "se", "che", "il", "lo", "la", "i", "gli", "le", "un", "una", "del", "della",
+    "nel", "nella", "sul", "non", "più", "come", "quando", "dove",
+}
+_WEAK_START = {"e", "ed", "o", "ma", "che", "se", "né"}
+
+
 def split_long_bars(lines: list[str], max_syllables: int = YUE_MAX_SYLLABLES) -> list[str]:
     """Halve bars over ``max_syllables`` at a word boundary near the mid-syllable
     point (preferring an existing comma). The first half ends with ``,`` (a
-    continuation breath), the second keeps the bar's rhyming end word."""
+    continuation breath), the second keeps the bar's rhyming end word.
+
+    Cuts that leave the first half dangling on a function word ("...da,") are
+    penalized hard: the model completes them with invented words."""
     out: list[str] = []
     for line in lines:
         end = line[-1] if line[-1:] in ",." else "."
@@ -169,7 +180,13 @@ def split_long_bars(lines: list[str], max_syllables: int = YUE_MAX_SYLLABLES) ->
         cut, best, acc = 1, 1e9, 0
         for i in range(1, len(words)):
             acc += syllable_count(words[i - 1])
-            score = abs(acc - half) * (0.6 if words[i - 1].endswith(",") else 1.0)
+            score = abs(acc - half)
+            if words[i - 1].endswith(","):
+                score *= 0.6
+            if words[i - 1].rstrip(",").lower() in _WEAK_END:
+                score *= 4
+            if words[i].lower() in _WEAK_START:
+                score *= 2
             if score < best:
                 cut, best = i, score
         out.append(" ".join(words[:cut]).rstrip(",") + ",")
