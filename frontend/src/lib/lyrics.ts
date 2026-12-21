@@ -67,14 +67,27 @@ export function analyzeBars(text: string): BarInfo[] {
 
 export const RHYME_COLORS = ['#b14bff', '#22e5ff', '#f472b6', '#facc15', '#34d399', '#fb923c', '#818cf8', '#f87171']
 
-/** "Pulisci per Voce": drop ad-libs and close every bar with one full stop; bars are never split. */
+/** "Pulisci per Voce": drop ad-libs and mark the AABB phrasing — the first bar of every
+    couplet ends with a comma (suspension), the rhyming second with a full stop (closure).
+    Bars are never split; blank lines are kept. Same rule the engines apply server-side. */
 export function cleanForVoice(text: string): string {
-  return text
-    .split('\n')
-    .flatMap((line) => {
-      if (!line.trim()) return [line.trim()]
-      const bar = line.replace(ADLIB_RE, ' ').replace(/\s*[!?]{2,}/g, '.').replace(/\s+/g, ' ').replace(/[\s,.;:!?…-]+$/, '').trim()
-      return bar ? [`${bar.replace(/\s+([,.;:!?])/g, '$1')}.`] : []
-    })
-    .join('\n')
+  const out = text.split('\n')
+  const idx: number[] = []
+  out.forEach((line, i) => {
+    if (!line.trim()) {
+      out[i] = ''
+      return
+    }
+    const bar = line.replace(ADLIB_RE, ' ').replace(/\s*[!?]{2,}/g, '.').replace(/\s+/g, ' ').replace(/[\s,.;:!?…-]+$/, '').trim()
+    if (bar) {
+      idx.push(i)
+      out[i] = bar.replace(/\s+([,.;:!?])/g, '$1')
+    } else {
+      out[i] = ''
+    }
+  })
+  idx.forEach((lineIdx, i) => {
+    out[lineIdx] += i === idx.length - 1 || i % 2 ? '.' : ','
+  })
+  return out.join('\n')
 }

@@ -174,6 +174,7 @@ def split_long_bars(lines: list[str], max_syllables: int = YUE_MAX_SYLLABLES) ->
     continuation breath), the second keeps the bar's rhyming end word."""
     out: list[str] = []
     for line in lines:
+        end = line[-1] if line[-1:] in ",." else "."
         body = line.rstrip(" .,…")
         words = body.split()
         if len(words) < 3 or syllable_count(body) <= max_syllables:
@@ -187,7 +188,7 @@ def split_long_bars(lines: list[str], max_syllables: int = YUE_MAX_SYLLABLES) ->
             if score < best:
                 cut, best = i, score
         out.append(" ".join(words[:cut]).rstrip(",") + ",")
-        out.append(" ".join(words[cut:]).rstrip(".,") + ".")
+        out.append(" ".join(words[cut:]).rstrip(".,") + end)
     return out
 
 

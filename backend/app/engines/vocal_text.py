@@ -29,6 +29,20 @@ inùtile débole nòbile mòbile
 """.split()
 _NO_INFLECTION = {"subito"}
 _NOT_SDRUCCIOLE = {"tenere"}
+
+# Common words vocal models tend to mis-stress (added as they get reported): the explicit
+# tonic vowel pins the stress the same way the sdrucciole marks do ("lotta" -> "lòtta",
+# so it is not sung "lottà"). Inflected forms are derived like the sdrucciole.
+_PINNED = """
+òmbra àlba guèrra tèrra sèra vèra lòtta nòtte fìtta gròtta scrìtta infìnita ferìta ferìte guarìta
+mòrte sòrte fòrte pòrta vìta fìne lùce vòce cròce pàce gènte mènte sènte pèlle sòtto frèdda lènta
+cièlo fùoco bùio vuòto suòno cuòre amòre fiòre dolòre onòre terròre colòre silènzio insième
+gelàto spietàto desolàto dimenticàto bruciàto bruciàre scappàre gridàre
+cède vède brìlla cròlla sòffoca scènde pòsa càrne gàbbia fiàmma tormènta
+abìsso nessùno invisìbili insopportàbile consùma pèso sàngue piànto spènti sentimènti
+scintìlla risvèglia càmmino oscùro confìne immòndo profòndo brucìano contìnua finìsce guarìsce
+uscìta infèrno debolèzze
+""".split()
 _WORD = re.compile(r"[^\W\d_]+(?:-[^\W\d_]+)*")
 _V = "aeiouàèéìíòóùú"
 _DIGRAPHS = [
@@ -49,7 +63,7 @@ def _plain(word: str) -> str:
     return "".join(c for c in decomposed if not unicodedata.combining(c))
 
 
-_FORMS = {_plain(f): f for f in _SDRUCCIOLE}
+_FORMS = {_plain(f): f for f in _SDRUCCIOLE + _PINNED}
 
 
 def _stressed(word: str) -> str | None:
@@ -75,11 +89,11 @@ def _keep_case(src: str, new: str) -> str:
 def _stress_word(m: re.Match[str]) -> str:
     word = m.group(0)  # known sdrucciole win over accents from the user or the Fonetica Pro pass
     form = _stressed(word)
-    if form is None:  # merged elision ("nellanima") or compounds: stress a known suffix ("nellànima")
+    if form is None and "-" not in word:  # merged elision ("nellanima") or compounds: stress a known suffix ("nellànima")
         for i in range(1, len(word) - 3):
-            suffix = _stressed(word[i:])
-            if suffix:
-                form = word[:i] + suffix
+            key = _plain(word[i:])
+            if key in _FORMS:  # direct dictionary hits only: inflected suffixes guess too much
+                form = word[:i] + _FORMS[key]
                 break
     return _keep_case(word, form) if form else word
 
@@ -126,5 +140,12 @@ def voice_line(line: str, respell: str = "", keep_apostrophes: bool = False) -> 
 
 
 def voice_lines(text: str, respell: str = "", keep_apostrophes: bool = False) -> list[str]:
-    """Whole section text -> list of engine-ready bars (empty lines dropped)."""
-    return [bar for line in text.splitlines() for bar in voice_line(line, respell, keep_apostrophes)]
+    """Whole section text -> list of engine-ready bars (empty lines dropped).
+
+    AABB couplet phrasing: the first bar of each couplet ends with ``,`` (suspension,
+    the rhyme is still open) and the second with ``.`` (closure on the rhyming word);
+    a trailing unpaired bar closes with ``.``."""
+    bars = [b for line in text.splitlines() for b in clean_line(line, keep_apostrophes)]
+    last = len(bars) - 1
+    return [f"{RESPELL[respell](b)}{'.' if i == last or i % 2 else ','}"
+            for i, b in enumerate(bars)]

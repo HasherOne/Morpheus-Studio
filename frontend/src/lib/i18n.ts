@@ -51,7 +51,8 @@ const EN: Record<string, string> = {
   'Creatività (temperature)': 'Creativity (temperature)',
   Crea: 'Creat.',
   Tutte: 'All',
-  'Toglie gli ad-libs e chiude ogni barra con un punto, senza spezzare le righe': 'Removes ad-libs and ends every bar with a period, without splitting lines',
+  'Toglie gli ad-libs e marca il respiro: virgola sulle rime sospese, punto a chiusura':
+    'Removes ad-libs and marks the breath: comma on suspended rhymes, period at closure',
   'Pulisci per Voce': 'Clean for Voice',
   "Dizione Fonetica AI: prima di ACE-Step/YuE2 il modello Ollama selezionato segna gli accenti (si-nò-nimo) sul testo inviato al motore. L'editor resta invariato.":
     'AI Phonetic Diction: before ACE-Step/YuE2 the selected Ollama model marks accents (si-nò-nimo) on the text sent to the engine. The editor stays unchanged.',
@@ -177,8 +178,8 @@ const FR: Record<string, string> = {
   'Creatività (temperature)': 'Créativité (température)',
   Crea: 'Créa',
   Tutte: 'Toutes',
-  'Toglie gli ad-libs e chiude ogni barra con un punto, senza spezzare le righe':
-    'Supprime les ad-libs et termine chaque mesure par un point, sans couper les lignes',
+  'Toglie gli ad-libs e marca il respiro: virgola sulle rime sospese, punto a chiusura':
+    'Supprime les ad-libs et marque la respiration : virgule sur les rimes suspendues, point à la clôture',
   'Pulisci per Voce': 'Nettoyer pour la voix',
   "Dizione Fonetica AI: prima di ACE-Step/YuE2 il modello Ollama selezionato segna gli accenti (si-nò-nimo) sul testo inviato al motore. L'editor resta invariato.":
     "Diction phonétique IA : avant ACE-Step/YuE2, le modèle Ollama sélectionné marque les accents sur le texte envoyé au moteur. L'éditeur reste inchangé.",

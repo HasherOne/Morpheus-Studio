@@ -250,7 +250,7 @@ export function LyricsEditor() {
           <button
             className="btn h-7 text-[11px] disabled:opacity-50"
             disabled={!!activeJob}
-            title={tr('Toglie gli ad-libs e chiude ogni barra con un punto, senza spezzare le righe')}
+            title={tr('Toglie gli ad-libs e marca il respiro: virgola sulle rime sospese, punto a chiusura')}
             onClick={cleanVoice}
           >
             <Eraser size={12} /> {tr('Pulisci per Voce')}
