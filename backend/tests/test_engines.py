@@ -152,7 +152,7 @@ class PlanTests(unittest.TestCase):
             self.assertLessEqual(prompts.syllable_count(part), prompts.YUE_MAX_SYLLABLES)
         # ACE-Step keeps the bar whole
         ace = pipeline.plan("ace_step", "full", project(lyr), 1).lyrics
-        self.assertIn("guèrra infìnita e muo-re,", ace)
+        self.assertIn("guèrra infìnita, e muo-re,", ace)
 
     def test_yue_duration_follows_sung_lines_only(self):
         yue = pipeline.plan("yue", "full", project(), 1)

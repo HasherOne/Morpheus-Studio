@@ -79,6 +79,7 @@ def lyrics_sections(project: dict[str, Any], engine: str = "ace_step") -> list[t
     if engine == "yue":
         out = [(tag, split_long_bars(lines)) for tag, lines in out]
     if project.get("lyrics", {}).get("language", "it") == "it":
+        out = [(tag, [internal_breath(line) for line in lines]) for tag, lines in out]
         out = [(tag, anchor_pause(lines)) for tag, lines in out]
     breathe_between_sections([tag for tag, _ in out], [lines for _, lines in out])
     return out
@@ -147,18 +148,63 @@ def yue_line_cost(line: str, bpm: float) -> float:
     return yue_line_seconds(bpm) * line_length_factor(line)
 
 
-# A bar past ~13 syllables is still sung in ~2 bars: the model rushes and eats
+# A bar past ~18 syllables is still sung in ~2 bars: the model rushes and eats
 # syllables. Splitting it into two half-lines gives the singer air — the editor
-# text is untouched; only the tagged text sent to YuE2 changes.
-YUE_MAX_SYLLABLES = 13
+# text is untouched; only the tagged text sent to YuE2 changes. Medium bars
+# (12-18) stay one line and get an internal breath comma instead (internal_breath).
+YUE_MAX_SYLLABLES = 18
 
 
 _WEAK_END = {
     "a", "di", "da", "in", "con", "su", "per", "tra", "fra", "e", "ed", "o", "ma",
     "se", "che", "il", "lo", "la", "i", "gli", "le", "un", "una", "del", "della",
     "nel", "nella", "sul", "non", "più", "come", "quando", "dove",
+    "mi", "ti", "si", "ci", "vi", "ne", "li",
 }
 _WEAK_START = {"e", "ed", "o", "ma", "che", "se", "né"}
+_PREPS = {
+    "di", "a", "da", "in", "con", "su", "per", "tra", "fra", "del", "dello", "della",
+    "dei", "nel", "nello", "nella", "sul", "sullo", "sulla", "al", "allo", "alla",
+    "dal", "dallo", "dalla", "col", "coi",
+}
+# Words that naturally OPEN a phrase after a breath (relative clauses, adverbials).
+_BREATH_START = _WEAK_START | {
+    "come", "quando", "dove", "mentre", "insieme", "però", "poi", "dopo", "senza",
+    "dentro", "fuori", "sotto", "sopra", "dietro", "contro", "verso", "fino", "anche",
+    "pure", "ancora", "sempre", "mai", "già", "non", "qui", "là", "quasi",
+}
+_BREATH_MIN_SYLLABLES = 11   # bars longer than this get an internal breath comma
+_BREATH_TAIL = (4, 8)        # syllables after the breath: the short landing tail
+
+
+def internal_breath(line: str) -> str:
+    """Insert a ``,`` micro-suspense inside a long bar just before the landing tail
+    (4-8 syllables): "della mia anima, perdutamente". Prefers the latest boundary
+    after a content word and before relative/adverbial starters; never after a
+    function word or before a preposition. Bars already carrying a comma keep it."""
+    end = line[-1] if line[-1:] in ",." else ""
+    body = line[:-1] if end else line
+    words = body.split()
+    if len(words) < 4 or "," in body or syllable_count(body) <= _BREATH_MIN_SYLLABLES:
+        return line
+    total, acc, cut, best = syllable_count(body), 0, 0, 1e9
+    for i in range(1, len(words)):
+        acc += syllable_count(words[i - 1])
+        tail = total - acc
+        score = 0.0 if _BREATH_TAIL[0] <= tail <= _BREATH_TAIL[1] else min(abs(tail - 4), abs(tail - 8))
+        if words[i - 1].rstrip(",").lower() in _WEAK_END:
+            score += 5
+        if words[i].lower() in _BREATH_START:
+            score -= 2
+        if words[i].lower() in _PREPS:
+            score += 3
+        if acc < 3 or tail < 3:
+            score += 4
+        if score <= best:  # ties -> the LATER boundary wins: closer to the landing word
+            cut, best = i, score
+    if not cut:
+        return line
+    return " ".join(words[:cut]).rstrip(",") + ", " + " ".join(words[cut:]) + end
 
 
 def split_long_bars(lines: list[str], max_syllables: int = YUE_MAX_SYLLABLES) -> list[str]:
