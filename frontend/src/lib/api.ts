@@ -72,6 +72,7 @@ export const api = {
       language?: 'it' | 'en' | 'fr'
       phonetic_ai?: boolean
       quality_gate?: boolean
+      guidance?: number
       lyricist_model?: string | null
       execution?: 'local' | 'cloud'
       runpod_endpoint_url?: string

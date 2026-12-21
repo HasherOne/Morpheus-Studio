@@ -88,6 +88,11 @@ const EN: Record<string, string> = {
   'Controllo Qualità Voce': 'Vocal Quality Gate',
   'Whisper riascolta ogni blocco e ritenta una volta solo se la voce va in loop':
     'Whisper re-listens to each block and retries once only if the vocals loop',
+  'Aderenza al testo': 'Lyric adherence',
+  'Più alto = segue il testo invece di improvvisare (più lento)':
+    'Higher = follows the lyrics instead of improvising (slower)',
+  'YuE2: più alto = il modello segue il testo invece di improvvisare (generazione più lenta)':
+    'YuE2: higher = model follows the lyrics instead of improvising (slower generation)',
   'vuoto = casuale': 'empty = random',
   'Usa ultimo': 'Use last',
   "Usa il seed dell'ultimo render": "Use the last render's seed",
@@ -215,6 +220,11 @@ const FR: Record<string, string> = {
   'Controllo Qualità Voce': 'Contrôle qualité de la voix',
   'Whisper riascolta ogni blocco e ritenta una volta solo se la voce va in loop':
     'Whisper réécoute chaque bloc et réessaie une seule fois si la voix boucle',
+  'Aderenza al testo': 'Adhérence aux paroles',
+  'Più alto = segue il testo invece di improvvisare (più lento)':
+    'Plus haut = suit les paroles au lieu d\'improviser (plus lent)',
+  'YuE2: più alto = il modello segue il testo invece di improvvisare (generazione più lenta)':
+    'YuE2 : plus haut = le modèle suit les paroles au lieu d\'improviser (génération plus lente)',
   'vuoto = casuale': 'vide = aléatoire',
   'Usa ultimo': 'Dernier',
   "Usa il seed dell'ultimo render": 'Utiliser le seed du dernier rendu',

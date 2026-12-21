@@ -1,4 +1,4 @@
-import { AlertTriangle, AudioWaveform, Cloud, Cpu, Drum, Eye, EyeOff, FileText, Loader2, Mic2, Scissors, ShieldCheck, Upload, Wand2 } from 'lucide-react'
+import { AlertTriangle, AudioWaveform, Cloud, Cpu, Crosshair, Drum, Eye, EyeOff, FileText, Loader2, Mic2, Scissors, ShieldCheck, Upload, Wand2 } from 'lucide-react'
 import clsx from 'clsx'
 import { useRef, useState } from 'react'
 import { useT } from '../lib/i18n'
@@ -15,7 +15,7 @@ const ENGINES: { id: Engine; node: string; label: string; desc: string; modes: M
 ]
 
 export function ProductionPanel() {
-  const { engineChoice, setEngineChoice, mode, setMode, separateStems, setSeparateStems, qualityGate, setQualityGate, seedInput, setSeedInput, execution, setExecution, runpod, setRunpod, generate, activeJob, importFile, project, nodes } =
+  const { engineChoice, setEngineChoice, mode, setMode, separateStems, setSeparateStems, qualityGate, setQualityGate, seedInput, setSeedInput, guidance, setGuidance, execution, setExecution, runpod, setRunpod, generate, activeJob, importFile, project, nodes } =
     useStudio()
   const tr = useT()
   const JOB_LABELS: Record<string, string> = { generate: tr('Generazione'), lyrics: 'AI Lyricist', lyricist_pull: tr('Download modello') }
@@ -216,6 +216,25 @@ export function ProductionPanel() {
               onChange={(e) => setQualityGate(e.target.checked)}
             />
           </label>
+        )}
+
+        {engineChoice === 'yue' && vocalEngine && (
+          <div className="rounded-lg border border-edge bg-abyss px-2.5 py-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="flex items-center gap-2">
+                <Crosshair size={13} className="text-cyber" />
+                {tr('Aderenza al testo')}
+              </span>
+              <span className="font-mono text-[11px] text-cyber-soft">{guidance.toFixed(2)}×</span>
+            </div>
+            <input
+              type="range" min={1} max={2.5} step={0.05} value={guidance}
+              onChange={(e) => setGuidance(Number(e.target.value))}
+              className="mt-1.5 w-full accent-[#b14bff]"
+              title={tr('YuE2: più alto = il modello segue il testo invece di improvvisare (generazione più lenta)')}
+            />
+            <div className="text-[10px] text-mist">{tr('Più alto = segue il testo invece di improvvisare (più lento)')}</div>
+          </div>
         )}
 
         <div className="flex items-center gap-2 rounded-lg border border-edge bg-abyss px-2.5 py-2">

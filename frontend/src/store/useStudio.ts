@@ -54,6 +54,7 @@ interface StudioState {
   separateStems: boolean
   qualityGate: boolean
   seedInput: string
+  guidance: number
   execution: Execution
   runpod: RunPodCreds
   activeJob: Job | null
@@ -78,6 +79,7 @@ interface StudioState {
   setSeparateStems: (v: boolean) => void
   setQualityGate: (v: boolean) => void
   setSeedInput: (v: string) => void
+  setGuidance: (v: number) => void
   setExecution: (v: Execution) => void
   setRunpod: (patch: Partial<RunPodCreds>) => void
 
@@ -283,6 +285,7 @@ export const useStudio = create<StudioState>((set, get) => {
     separateStems: true,
     qualityGate: false,
     seedInput: '',
+    guidance: 1.0,
     execution: 'local',
     runpod: { url: '', key: '' },
     activeJob: null,
@@ -371,6 +374,7 @@ export const useStudio = create<StudioState>((set, get) => {
     setSeparateStems: (separateStems) => set({ separateStems }),
     setQualityGate: (qualityGate: boolean) => set({ qualityGate }),
     setSeedInput: (seedInput: string) => set({ seedInput }),
+    setGuidance: (guidance: number) => set({ guidance }),
     setExecution: (execution: Execution) => {
       set({ execution })
       localStorage.setItem('morpheus:execution', execution)
@@ -415,7 +419,7 @@ export const useStudio = create<StudioState>((set, get) => {
       if (!p) p = await get().newProject()
       try {
         get().pause()
-        const { engineChoice, mode, separateStems, qualityGate, seedInput, settings, lyricOpts, execution, runpod } = get()
+        const { engineChoice, mode, separateStems, qualityGate, seedInput, settings, lyricOpts, execution, runpod, guidance } = get()
         const vocal = mode === 'full' && engineChoice !== 'test_synth'
         const sections = get().project?.lyrics.sections ?? []
         const job = await api.generate(p.id, {
@@ -426,6 +430,7 @@ export const useStudio = create<StudioState>((set, get) => {
           seed: seedInput.trim() ? Number(seedInput) : undefined,
           settings,
           execution,
+          ...(engineChoice === 'yue' && guidance > 1 && { guidance }),
           ...(execution === 'cloud' && {
             runpod_endpoint_url: runpod.url.trim(),
             runpod_api_key: runpod.key.trim(),

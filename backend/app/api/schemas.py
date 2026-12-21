@@ -45,6 +45,9 @@ class GenerateRequest(BaseModel):
     phonetic_ai: bool = False
     # "Controllo Qualità Voce": faster-whisper checks every sung block
     quality_gate: bool = False
+    # YuE2 classifier-free guidance (semantic stage): >1 anchors the model to the
+    # lyrics/style instead of improvising (slower). None = engine default.
+    guidance: float | None = Field(None, ge=1.0, le=3.0)
     lyricist_model: str | None = Field(None, max_length=120)
     # "Cloud (RunPod)": generation on a remote serverless endpoint at full precision;
     # credentials from the request, RUNPOD_ENDPOINT_URL/RUNPOD_API_KEY env as fallback

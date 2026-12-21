@@ -52,9 +52,11 @@ class Plan:
     caption: str
     lyrics: str
     language: str
+    guidance: float | None = None
 
 
-def plan(engine: str, mode: str, project: dict[str, Any], seed: int) -> Plan:
+def plan(engine: str, mode: str, project: dict[str, Any], seed: int,
+         guidance: float | None = None) -> Plan:
     """Validate the request and derive every engine input from the project."""
     if engine == "musicgen" and mode == "full":
         raise PipelineError("MusicGen genera solo strumentali: per Beat + Voce usa ACE-Step o YuE2")
@@ -79,22 +81,28 @@ def plan(engine: str, mode: str, project: dict[str, Any], seed: int) -> Plan:
         seconds = prompts.ace_seconds(project)
     else:
         seconds = prompts.song_seconds(settings)
-    return Plan(engine, mode, seed, seconds, caption, lyrics, language)
+    return Plan(engine, mode, seed, seconds, caption, lyrics, language, guidance)
 
 
 def worker_request(p: Plan, settings: dict[str, Any], out_dir: str,
                    seed: int | None = None) -> dict[str, Any]:
     """JSON payload for the ACE-Step / YuE2 workers (one continuous pass)."""
-    return {"caption": p.caption, "lyrics": p.lyrics, "language": p.language,
-            "bpm": settings["bpm"], "key": settings["key"], "duration": round(p.seconds, 2),
-            "seed": p.seed if seed is None else seed, "out_dir": out_dir}
+    req = {"caption": p.caption, "lyrics": p.lyrics, "language": p.language,
+           "bpm": settings["bpm"], "key": settings["key"], "duration": round(p.seconds, 2),
+           "seed": p.seed if seed is None else seed, "out_dir": out_dir}
+    if p.guidance:
+        req["guidance"] = p.guidance
+    return req
 
 
 def runpod_request(p: Plan, settings: dict[str, Any], seed: int | None = None) -> dict[str, Any]:
     """JSON payload for the RunPod worker (``deploy/runpod_handler.py``)."""
-    return {"prompt": p.caption, "lyrics": p.lyrics, "language": p.language,
-            "bpm": settings["bpm"], "key": settings["key"], "duration": round(p.seconds, 2),
-            "seed": p.seed if seed is None else seed, "mode": p.mode, "engine": p.engine}
+    req = {"prompt": p.caption, "lyrics": p.lyrics, "language": p.language,
+           "bpm": settings["bpm"], "key": settings["key"], "duration": round(p.seconds, 2),
+           "seed": p.seed if seed is None else seed, "mode": p.mode, "engine": p.engine}
+    if p.guidance:
+        req["guidance"] = p.guidance
+    return req
 
 
 def to_timeline(audio: np.ndarray, sr: int) -> np.ndarray:

@@ -70,8 +70,10 @@ def run(pipe, req: dict) -> dict:
         proto.progress(base + span * done / max(1, total), f"{label} {done}/{total}")
 
     proto.progress(0.1, "YuE2 · composizione melodia e testo")
+    extra = {"cfg_scale": float(req["guidance"])} if req.get("guidance") else {}
     song = pipe(style=req["caption"], lyrics=req["lyrics"], seed=int(req["seed"]),
-                semantic_sampling=semantic_budget(req.get("duration")), on_progress=on_progress)
+                semantic_sampling=semantic_budget(req.get("duration")), on_progress=on_progress,
+                **extra)
     song.audio = fade_out(song.audio, song.sample_rate)
     path = song.save(out / "yue2_song.wav")
     truncated = any(song.truncated.values())
