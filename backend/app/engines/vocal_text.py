@@ -75,6 +75,12 @@ def _keep_case(src: str, new: str) -> str:
 def _stress_word(m: re.Match[str]) -> str:
     word = m.group(0)  # known sdrucciole win over accents from the user or the Fonetica Pro pass
     form = _stressed(word)
+    if form is None:  # merged elision ("nellanima") or compounds: stress a known suffix ("nellànima")
+        for i in range(1, len(word) - 3):
+            suffix = _stressed(word[i:])
+            if suffix:
+                form = word[:i] + suffix
+                break
     return _keep_case(word, form) if form else word
 
 
@@ -96,11 +102,14 @@ def italian_to_phonetic(line: str) -> str:
 
 def clean_line(line: str, keep_apostrophes: bool = False) -> list[str]:
     """One editor bar -> the same whole bar (never split) without ad-libs, FLOW notes, end
-    punctuation and (Italian only) apostrophes; ``[]`` when nothing singable is left."""
+    punctuation and (Italian only) apostrophes; ``[]`` when nothing singable is left.
+
+    Italian elisions are merged, not spaced ("l'anima" -> "lanima"): a lone letter would be
+    sung as its name, while the fused word keeps the natural pronunciation."""
     if _FLOW_LINE.match(line):
         return []
     text = _ADLIB.sub(" ", line)
-    text = _NOISE.sub(" ", text if keep_apostrophes else _APOSTROPHE.sub(" ", text))
+    text = _NOISE.sub(" ", text if keep_apostrophes else _APOSTROPHE.sub("", text))
     text = " ".join(_MULTI_PUNCT.sub(".", text).split()).strip(_EDGE_PUNCT)
     return [text] if text else []
 

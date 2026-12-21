@@ -105,10 +105,10 @@ class PlanTests(unittest.TestCase):
         lyr = {"language": "it", "sections": [
             {"name": "Strofa 1", "type": "verse", "text": "Nell'anima un sogno (yeah)\nChe forza i figli"}]}
         yue = pipeline.plan("yue", "full", project(lyr), 1)
-        self.assertEqual(yue.lyrics, "[Verse]\nNell ànima un sogno.\nChe forza i figli.\n\n[Instrumental]\n\n[Outro]\n\n")
+        self.assertEqual(yue.lyrics, "[Verse]\nNellànima un sogno.\nChe forza i figli.\n\n[Instrumental]\n\n[Outro]\n\n")
         ace = pipeline.plan("ace_step", "full", project(lyr), 1)
         # ACE-Step gets the same clean Italian (stress accents, standard spelling, no phonetic hacks).
-        self.assertIn("Nell ànima un sogno.\nChe forza i figli.", ace.lyrics)
+        self.assertIn("Nellànima un sogno.\nChe forza i figli.", ace.lyrics)
         self.assertNotIn("[Outro]", ace.lyrics)
 
     def test_french_gets_french_caption_and_no_italian_respelling(self):

@@ -16,8 +16,8 @@ from app.engines.vocal_text import italian_to_phonetic, voice_line, voice_lines 
 class VoiceLineTests(unittest.TestCase):
     def test_adlibs_apostrophes_and_closing_full_stop(self):
         self.assertEqual(voice_line("Nell'ombra di un'altra notte (yeah)"),
-                         ["Nell ombra di un altra notte."])
-        self.assertEqual(voice_line("Skrt *skrt* fino all’alba."), ["Skrt fino all alba."])
+                         ["Nellombra di unaltra notte."])
+        self.assertEqual(voice_line("Skrt *skrt* fino all’alba."), ["Skrt fino allalba."])
 
     def test_english_and_french_keep_apostrophes(self):
         self.assertEqual(voice_line("J'écris dans l'ombre (yeah)", keep_apostrophes=True), ["J'écris dans l'ombre."])
@@ -63,8 +63,8 @@ class ItalianPhoneticTests(unittest.TestCase):
         self.assertEqual(italian_to_phonetic("Cemento e sole"), "Cemento e sole")
 
     def test_voice_line_respells_only_when_asked(self):
-        self.assertEqual(voice_line("Nell'anima un sogno (yeah)", "phonetic"), ["Nell ànima un sonyo."])
-        self.assertEqual(voice_line("Nell'anima un sogno (yeah)"), ["Nell anima un sogno."])
+        self.assertEqual(voice_line("Nell'anima un sogno (yeah)", "phonetic"), ["Nellànima un sonyo."])
+        self.assertEqual(voice_line("Nell'anima un sogno (yeah)"), ["Nellanima un sogno."])
 
 
 class PhoneticAiTests(unittest.TestCase):
@@ -86,7 +86,7 @@ class PhoneticAiTests(unittest.TestCase):
     def test_engine_copy_leaves_editor_text_untouched(self):
         project = {"lyrics": {"sections": [{"name": "Strofa 1", "text": "Un'anima (yeah)\nFLOW: x"}]}}
         per_section = phonetic_ai.section_lines(project)
-        self.assertEqual(per_section, [["Un anima"]])
+        self.assertEqual(per_section, [["Unanima"]])
         clone = phonetic_ai.with_lines(project, [["Un à-nima"]])
         self.assertEqual(clone["lyrics"]["sections"][0]["text"], "Un à-nima")
         self.assertEqual(project["lyrics"]["sections"][0]["text"], "Un'anima (yeah)\nFLOW: x")
