@@ -7,7 +7,7 @@ import re
 from typing import Any
 
 from ..music.presets import SUBSTYLES
-from .vocal_text import voice_lines
+from .vocal_text import anchor_pause, voice_lines
 
 _TAGS = {"intro": "Intro", "verse": "Verse", "chorus": "Chorus", "bridge": "Bridge",
          "outro": "Outro"}
@@ -69,8 +69,8 @@ def engine_lines(project: dict[str, Any], text: str, engine: str = "ace_step") -
 def lyrics_sections(project: dict[str, Any], engine: str = "ace_step") -> list[tuple[str, list[str]]]:
     """Ordered (tag, engine-ready lines) pairs from the AI Lyricist editor, empty ones dropped.
 
-    YuE2 treats ``[Intro]`` as instrumental and would push its lines into the next Chorus,
-    so it gets an empty Intro and the Intro lines open the first ``[Verse]``."""
+    Intro lines stay under ``[Intro]``: they belong to the intro and moving them into the
+    first Verse makes the verse start early, attached to the intro."""
     out: list[tuple[str, list[str]]] = []
     for sec in project.get("lyrics", {}).get("sections", []):
         lines = engine_lines(project, sec.get("text", ""), engine)
@@ -78,23 +78,10 @@ def lyrics_sections(project: dict[str, Any], engine: str = "ace_step") -> list[t
             out.append((section_tag(sec), lines))
     if engine == "yue":
         out = [(tag, split_long_bars(lines)) for tag, lines in out]
-        out = yue_empty_intro(out)
+    if project.get("lyrics", {}).get("language", "it") == "it":
+        out = [(tag, anchor_pause(lines)) for tag, lines in out]
     breathe_between_sections([tag for tag, _ in out], [lines for _, lines in out])
     return out
-
-
-def yue_empty_intro(sections: list[tuple[str, list[str]]]) -> list[tuple[str, list[str]]]:
-    """Intro lines -> start of the first Verse (a new Verse if none), leading ``[Intro]`` left empty."""
-    intro = [line for tag, lines in sections if tag == "Intro" for line in lines]
-    rest = [(tag, lines) for tag, lines in sections if tag != "Intro"]
-    if not intro:
-        return rest
-    verse = next((i for i, (tag, _) in enumerate(rest) if tag == "Verse"), None)
-    if verse is None:
-        rest.insert(0, ("Verse", intro))
-    else:
-        rest[verse] = ("Verse", intro + rest[verse][1])
-    return [("Intro", []), *rest]
 
 
 def breathe_between_sections(tags: list[str], lines: list[list[str]]) -> None:

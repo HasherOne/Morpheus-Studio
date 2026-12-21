@@ -36,7 +36,7 @@ _NOT_SDRUCCIOLE = {"tenere"}
 _PINNED = """
 òmbra àlba guèrra tèrra sèra vèra lòtta nòtte fìtta gròtta scrìtta infìnita ferìta ferìte guarìta
 mòrte sòrte fòrte pòrta vìta fìne lùce vòce cròce pàce gènte mènte sènte pèlle sòtto frèdda lènta
-cièlo fùoco bùio vuòto suòno cuòre amòre fiòre dolòre onòre terròre colòre silènzio insième
+cièlo fuòco bùio vuòto suòno cuòre amòre fiòre dolòre onòre terròre colòre silènzio insième
 gelàto spietàto desolàto dimenticàto scappàre gridàre
 cède vède brìlla cròlla sòffoca scènde pòsa càrne gàbbia tormènta
 abìsso nessùno invisìbili insopportàbile consùma pèso sàngue spènti sentimènti
@@ -129,6 +129,74 @@ def clean_line(line: str, keep_apostrophes: bool = False) -> list[str]:
 
 
 RESPELL = {"": lambda b: b, "stress": italian_stress, "phonetic": italian_to_phonetic}
+
+
+_VOW = set("aeiouàèéìíîòóùú")
+_WEAK = set("iu")  # unaccented glide partners
+_ONSETS = {
+    "bl", "br", "ch", "cl", "cr", "dr", "fl", "fr", "gh", "gl", "gn", "gr",
+    "pl", "pr", "ps", "tr", "vr",
+    "sb", "sc", "sd", "sf", "sg", "sl", "sm", "sn", "sp", "st", "sv",
+    "sbr", "scr", "sdr", "sfr", "sgl", "sgr", "spl", "spr", "str",
+}
+
+
+def _syllables(word: str) -> list[str]:
+    """Rough Italian syllabification for vocal hints: ``lotta -> [lot, ta]``,
+    ``bruciano -> [bru, cia, no]``. Vowel runs stay one nucleus while a glide partner
+    (unaccented i/u) is present; consonant clusters prefer a valid word-onset on the right."""
+    tokens: list[tuple[bool, str]] = []
+    for ch in word.lower():
+        v = ch in _VOW
+        if tokens and tokens[-1][0] == v:
+            tokens[-1] = (v, tokens[-1][1] + ch)
+        else:
+            tokens.append((v, ch))
+    expanded: list[tuple[bool, str]] = []
+    for v, run in tokens:
+        if not v:
+            expanded.append((False, run))
+            continue
+        start = 0
+        for j in range(1, len(run)):
+            if run[j - 1] not in _WEAK and run[j] not in _WEAK:
+                expanded.append((True, run[start:j]))
+                start = j
+        expanded.append((True, run[start:]))
+    syl: list[str] = []
+    pending = ""
+    for v, tok in expanded:
+        if v:
+            syl.append(pending + tok)
+            pending = ""
+        elif syl:
+            onset = next((k for k in (3, 2) if tok[-k:] in _ONSETS), 1)
+            syl[-1] += tok[:-onset]
+            pending = tok[-onset:]
+        else:
+            pending = tok
+    if syl:
+        syl[-1] += pending
+    elif pending:
+        syl = [pending]
+    return syl
+
+
+def anchor_pause(lines: list[str]) -> list[str]:
+    """Syllable-hyphenate the last word of ``,``-suspended bars so the model articulates
+    it instead of dragging the final vowel across the pause (``lòtta,`` -> ``lòt-ta,``)."""
+    out = []
+    for line in lines:
+        if line.endswith(","):
+            head, _, last = line[:-1].rpartition(" ")
+            syll = [s for part in last.split("-") for s in _syllables(part)]
+            if len(syll) > 1:
+                joined = "-".join(syll)
+                if last[:1].isupper():
+                    joined = joined.capitalize()
+                line = f"{head} {joined}," if head else joined + ","
+        out.append(line)
+    return out
 
 
 def voice_line(line: str, respell: str = "", keep_apostrophes: bool = False) -> list[str]:

@@ -135,7 +135,7 @@ class TaggedLyricsTests(unittest.TestCase):
             {"name": "Ritornello", "text": "Hook (yeah)"},
             {"name": "Outro", "type": "outro", "text": "Fine"},
         ]))
-        self.assertEqual(text, "[Intro]\nYeah,\nMorpheus...\n\n[Verse]\nBarra uno,\nBarra due..."
+        self.assertEqual(text, "[Intro]\nYe-ah,\nMorpheus...\n\n[Verse]\nBarra u-no,\nBarra due..."
                                "\n\n[Chorus]\nHook...\n\n[Outro]\nFìne.")
         self.assertNotIn("(", text)
         self.assertNotIn("Strofa", text)

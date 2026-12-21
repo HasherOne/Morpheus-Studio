@@ -32,7 +32,7 @@ def project(lyrics=LYRICS):
 class PromptTests(unittest.TestCase):
     def test_tagged_lyrics_keeps_order_drops_flow_and_empty(self):
         self.assertEqual(prompts.tagged_lyrics(project()),
-                         "[Verse]\nBarra uno,\nBarra due.")
+                         "[Verse]\nBarra u-no,\nBarra due.")
 
     def test_song_seconds_from_structure(self):
         self.assertAlmostEqual(prompts.song_seconds(SETTINGS), 12 * 4 * 60 / 140)
@@ -88,7 +88,7 @@ class SyllableTimingTests(unittest.TestCase):
 class PlanTests(unittest.TestCase):
     def test_full_mode_feeds_lyricist_text_to_vocal_engine(self):
         p = pipeline.plan("ace_step", "full", project(), 7)
-        self.assertIn("Barra uno", p.lyrics)
+        self.assertIn("Barra u-no", p.lyrics)
         self.assertEqual(p.language, "it")
 
     def test_both_engines_render_the_whole_song_in_one_pass(self):
@@ -105,10 +105,10 @@ class PlanTests(unittest.TestCase):
         lyr = {"language": "it", "sections": [
             {"name": "Strofa 1", "type": "verse", "text": "Nell'anima un sogno (yeah)\nChe forza i figli"}]}
         yue = pipeline.plan("yue", "full", project(lyr), 1)
-        self.assertEqual(yue.lyrics, "[Verse]\nNellànima un sogno,\nChe forza i figli.\n\n[Instrumental]\n\n[Outro]\n\n")
+        self.assertEqual(yue.lyrics, "[Verse]\nNellànima un so-gno,\nChe forza i figli.\n\n[Instrumental]\n\n[Outro]\n\n")
         ace = pipeline.plan("ace_step", "full", project(lyr), 1)
         # ACE-Step gets the same clean Italian (stress accents, standard spelling, no phonetic hacks).
-        self.assertIn("Nellànima un sogno,\nChe forza i figli.", ace.lyrics)
+        self.assertIn("Nellànima un so-gno,\nChe forza i figli.", ace.lyrics)
         self.assertNotIn("[Outro]", ace.lyrics)
 
     def test_french_gets_french_caption_and_no_italian_respelling(self):
@@ -131,7 +131,7 @@ class PlanTests(unittest.TestCase):
             {"name": "Ritornello", "type": "chorus", "text": "Hook uno\nHook due"},
             {"name": "Ritornello 2", "type": "chorus", "text": "Hook tre"}]}
         yue = pipeline.plan("yue", "full", project(lyr), 1).lyrics
-        self.assertIn("Barra due...\n\n[Chorus]\nHook uno,\nHook due...\n\n[Chorus]", yue)
+        self.assertIn("Barra due...\n\n[Chorus]\nHook u-no,\nHook due...\n\n[Chorus]", yue)
         sections = prompts.song_sections({"settings": {**SETTINGS, "structure": [
             {"name": "Strofa 1", "type": "verse", "bars": 8},
             {"name": "Ritornello", "type": "chorus", "bars": 4}]}, "lyrics": lyr})
@@ -152,7 +152,7 @@ class PlanTests(unittest.TestCase):
             self.assertLessEqual(prompts.syllable_count(part), prompts.YUE_MAX_SYLLABLES)
         # ACE-Step keeps the bar whole
         ace = pipeline.plan("ace_step", "full", project(lyr), 1).lyrics
-        self.assertIn("guèrra infìnita e muore,", ace)
+        self.assertIn("guèrra infìnita e muo-re,", ace)
 
     def test_yue_duration_follows_sung_lines_only(self):
         yue = pipeline.plan("yue", "full", project(), 1)
@@ -214,17 +214,18 @@ class PlanTests(unittest.TestCase):
         self.assertTrue(sung.endswith("[Outro]\nFìne della barra.\n\n[Outro]\n\n"))
         self.assertNotIn("[Instrumental]", pipeline.plan("ace_step", "full", project(lyr), 1).lyrics)
 
-    def test_yue_intro_stays_empty_and_its_lines_open_the_first_verse(self):
+    def test_yue_intro_keeps_its_own_lines(self):
         lyr = {"language": "it", "sections": [
             {"name": "Intro", "type": "intro", "text": "Morpheus sulla traccia"},
             {"name": "Ritornello", "type": "chorus", "text": "Ritornello uno"},
             {"name": "Strofa 1", "type": "verse", "text": "Barra uno\nBarra due"}]}
         yue = pipeline.plan("yue", "full", project(lyr), 1)
-        self.assertEqual(yue.lyrics, "[Intro]\n\n[Chorus]\nRitornello uno...\n\n"
-                                     "[Verse]\nMorpheus sulla traccia.\nBarra uno,\nBarra due.\n\n[Instrumental]\n\n[Outro]\n\n")
+        self.assertEqual(yue.lyrics, "[Intro]\nMorpheus sulla traccia...\n\n"
+                                     "[Chorus]\nRitornello uno...\n\n"
+                                     "[Verse]\nBarra u-no,\nBarra due.\n\n[Instrumental]\n\n[Outro]\n\n")
         lyr["sections"] = lyr["sections"][:2]
         yue = pipeline.plan("yue", "full", project(lyr), 1)
-        self.assertEqual(yue.lyrics, "[Intro]\n\n[Verse]\nMorpheus sulla traccia...\n\n"
+        self.assertEqual(yue.lyrics, "[Intro]\nMorpheus sulla traccia...\n\n"
                                      "[Chorus]\nRitornello uno.\n\n[Instrumental]\n\n[Outro]\n\n")
         ace = pipeline.plan("ace_step", "full", project(lyr), 1)
         self.assertIn("Morpheus", ace.lyrics)
