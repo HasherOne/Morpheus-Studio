@@ -131,7 +131,7 @@ class PlanTests(unittest.TestCase):
             {"name": "Ritornello", "type": "chorus", "text": "Hook uno\nHook due"},
             {"name": "Ritornello 2", "type": "chorus", "text": "Hook tre"}]}
         yue = pipeline.plan("yue", "full", project(lyr), 1).lyrics
-        self.assertIn("Barra due...\n\n[Chorus]\nHook uno,\nHook due.\n\n[Chorus]", yue)
+        self.assertIn("Barra due...\n\n[Chorus]\nHook uno,\nHook due...\n\n[Chorus]", yue)
         sections = prompts.song_sections({"settings": {**SETTINGS, "structure": [
             {"name": "Strofa 1", "type": "verse", "bars": 8},
             {"name": "Ritornello", "type": "chorus", "bars": 4}]}, "lyrics": lyr})
@@ -220,7 +220,7 @@ class PlanTests(unittest.TestCase):
             {"name": "Ritornello", "type": "chorus", "text": "Ritornello uno"},
             {"name": "Strofa 1", "type": "verse", "text": "Barra uno\nBarra due"}]}
         yue = pipeline.plan("yue", "full", project(lyr), 1)
-        self.assertEqual(yue.lyrics, "[Intro]\n\n[Chorus]\nRitornello uno.\n\n"
+        self.assertEqual(yue.lyrics, "[Intro]\n\n[Chorus]\nRitornello uno...\n\n"
                                      "[Verse]\nMorpheus sulla traccia.\nBarra uno,\nBarra due.\n\n[Instrumental]\n\n[Outro]\n\n")
         lyr["sections"] = lyr["sections"][:2]
         yue = pipeline.plan("yue", "full", project(lyr), 1)

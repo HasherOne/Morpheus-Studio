@@ -37,10 +37,10 @@ _PINNED = """
 òmbra àlba guèrra tèrra sèra vèra lòtta nòtte fìtta gròtta scrìtta infìnita ferìta ferìte guarìta
 mòrte sòrte fòrte pòrta vìta fìne lùce vòce cròce pàce gènte mènte sènte pèlle sòtto frèdda lènta
 cièlo fùoco bùio vuòto suòno cuòre amòre fiòre dolòre onòre terròre colòre silènzio insième
-gelàto spietàto desolàto dimenticàto bruciàto bruciàre scappàre gridàre
-cède vède brìlla cròlla sòffoca scènde pòsa càrne gàbbia fiàmma tormènta
-abìsso nessùno invisìbili insopportàbile consùma pèso sàngue piànto spènti sentimènti
-scintìlla risvèglia càmmino oscùro confìne immòndo profòndo brucìano contìnua finìsce guarìsce
+gelàto spietàto desolàto dimenticàto scappàre gridàre
+cède vède brìlla cròlla sòffoca scènde pòsa càrne gàbbia tormènta
+abìsso nessùno invisìbili insopportàbile consùma pèso sàngue spènti sentimènti
+scintìlla risvèglia càmmino oscùro confìne immòndo profòndo contìnua finìsce guarìsce
 uscìta infèrno debolèzze
 """.split()
 _WORD = re.compile(r"[^\W\d_]+(?:-[^\W\d_]+)*")

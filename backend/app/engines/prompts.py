@@ -79,7 +79,7 @@ def lyrics_sections(project: dict[str, Any], engine: str = "ace_step") -> list[t
     if engine == "yue":
         out = [(tag, split_long_bars(lines)) for tag, lines in out]
         out = yue_empty_intro(out)
-    breathe_before_chorus([tag for tag, _ in out], [lines for _, lines in out])
+    breathe_between_sections([tag for tag, _ in out], [lines for _, lines in out])
     return out
 
 
@@ -97,14 +97,12 @@ def yue_empty_intro(sections: list[tuple[str, list[str]]]) -> list[tuple[str, li
     return [("Intro", []), *rest]
 
 
-def breathe_before_chorus(tags: list[str], lines: list[list[str]]) -> None:
-    """End the last sung line before each ``[Chorus]`` with a ``...`` pause (in place)."""
-    prev_tag, prev = "", None
-    for tag, block in zip(tags, lines):
-        if tag == "Chorus" and prev and prev_tag != "Chorus":
-            prev[-1] = prev[-1].rstrip(".,") + "..."
-        if block:
-            prev_tag, prev = tag, block
+def breathe_between_sections(tags: list[str], lines: list[list[str]]) -> None:
+    """End the last sung line of every section but the final one with ``...`` (in place):
+    a held breath that separates intro/verse/chorus/outro instead of running them together."""
+    sung = [i for i, block in enumerate(lines) if block]
+    for i in sung[:-1]:
+        lines[i][-1] = lines[i][-1].rstrip(".,…") + "..."
 
 
 def tagged_lyrics(project: dict[str, Any], engine: str = "ace_step") -> str:
@@ -227,7 +225,7 @@ def song_sections(project: dict[str, Any]) -> list[dict[str, Any]]:
         out.append({"name": sec.get("name", ""), "tag": section_tag(sec),
                     "type": sec.get("type", "verse"), "bars": int(sec.get("bars", 0)),
                     "lines": lines})
-    breathe_before_chorus([s["tag"] for s in out], [s["lines"] for s in out])
+    breathe_between_sections([s["tag"] for s in out], [s["lines"] for s in out])
     return out
 
 
