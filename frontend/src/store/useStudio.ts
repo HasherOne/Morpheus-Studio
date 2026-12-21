@@ -61,6 +61,8 @@ interface StudioState {
 
   bottomTab: BottomTab
   toasts: Toast[]
+  uiLang: 'it' | 'en' | 'fr'
+  setUiLang: (l: 'it' | 'en' | 'fr') => void
 
   init: () => Promise<void>
   toast: (text: string, kind?: Toast['kind']) => void
@@ -286,6 +288,14 @@ export const useStudio = create<StudioState>((set, get) => {
     activeJob: null,
     probeResult: null,
     bottomTab: 'mixer',
+    uiLang: ((): 'it' | 'en' | 'fr' => {
+      const saved = localStorage.getItem('morpheus:uiLang')
+      return saved === 'en' || saved === 'fr' ? saved : 'it'
+    })(),
+    setUiLang: (l) => {
+      set({ uiLang: l })
+      localStorage.setItem('morpheus:uiLang', l)
+    },
     lyricist: null,
     lyricOpts: { model: null, theme: '', language: 'it', temperature: 0.75, phonetic: true },
     writing: null,

@@ -1,19 +1,20 @@
 import { BrainCircuit, Feather, SlidersVertical } from 'lucide-react'
 import clsx from 'clsx'
+import { useT } from '../lib/i18n'
 import { useStudio, type BottomTab } from '../store/useStudio'
 import { LyricsEditor } from './LyricsEditor'
 import { Mixer } from './Mixer'
 import { NodesPanel } from './NodesPanel'
 
-const TABS: { id: BottomTab; label: string; icon: React.ReactNode }[] = [
-  { id: 'mixer', label: 'Mixer', icon: <SlidersVertical size={13} /> },
-  { id: 'lyrics', label: 'AI Lyricist', icon: <Feather size={13} /> },
-  { id: 'nodes', label: 'Nodi neurali', icon: <BrainCircuit size={13} /> },
-]
-
 export function BottomDock() {
   const tab = useStudio((s) => s.bottomTab)
   const setTab = useStudio((s) => s.setBottomTab)
+  const tr = useT()
+  const TABS: { id: BottomTab; label: string; icon: React.ReactNode }[] = [
+    { id: 'mixer', label: 'Mixer', icon: <SlidersVertical size={13} /> },
+    { id: 'lyrics', label: 'AI Lyricist', icon: <Feather size={13} /> },
+    { id: 'nodes', label: tr('Nodi neurali'), icon: <BrainCircuit size={13} /> },
+  ]
   return (
     <section className="panel flex h-[340px] shrink-0 flex-col overflow-hidden">
       <div className="flex items-center gap-1 border-b border-edge px-2 pt-1.5">

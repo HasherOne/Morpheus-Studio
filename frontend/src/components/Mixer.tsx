@@ -3,6 +3,7 @@ import clsx from 'clsx'
 import { useEffect, useRef } from 'react'
 import { engine } from '../lib/audioEngine'
 import { faderToGain, formatDb, gainToDb } from '../lib/gain'
+import { useT } from '../lib/i18n'
 import type { TrackInfo } from '../lib/types'
 import { useStudio } from '../store/useStudio'
 
@@ -40,6 +41,7 @@ function Meter({ setRef }: { setRef: (el: HTMLDivElement | null) => void }) {
 }
 
 function Fader({ value, onChange, color }: { value: number; onChange: (v: number) => void; color: string }) {
+  const tr = useT()
   return (
     <div className="relative flex h-full w-8 justify-center">
       <div className="absolute inset-y-1 w-1 rounded-full bg-black/80" />
@@ -55,13 +57,14 @@ function Fader({ value, onChange, color }: { value: number; onChange: (v: number
         className="fader absolute h-full"
         style={{ '--thumb': color } as React.CSSProperties}
         aria-label="Volume"
-        title="Doppio click: 0 dB"
+        title={tr('Doppio click: 0 dB')}
       />
     </div>
   )
 }
 
 function PanKnob({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+  const tr = useT()
   const start = useRef<{ y: number; v: number } | null>(null)
   const angle = value * 135
   const label = Math.abs(value) < 0.02 ? 'C' : `${value < 0 ? 'L' : 'R'}${Math.round(Math.abs(value) * 100)}`
@@ -80,7 +83,7 @@ function PanKnob({ value, onChange }: { value: number; onChange: (v: number) => 
         }}
         onPointerUp={() => (start.current = null)}
         onDoubleClick={() => onChange(0)}
-        title="Pan (trascina / doppio click = centro)"
+        title={tr('Pan (trascina / doppio click = centro)')}
       >
         <div className="absolute inset-0" style={{ transform: `rotate(${angle}deg)` }}>
           <div className="mx-auto mt-0.5 h-3 w-0.5 rounded-full bg-cyber shadow-cyber" />
@@ -125,13 +128,14 @@ function Strip({ t, meterRef }: { t: TrackInfo; meterRef: (el: HTMLDivElement | 
 
 export function Mixer() {
   const { tracks, master, setMaster, exportMix } = useStudio()
+  const tr = useT()
   const meters = useMeters()
   const bindMeter = (id: string) => (el: HTMLDivElement | null) => {
     meters.current[id] = el
   }
   return (
     <div className="flex h-full gap-2 overflow-x-auto p-3">
-      {tracks.length === 0 && <div className="flex flex-1 items-center justify-center text-xs text-mist">Il mixer si popola quando generi o importi tracce.</div>}
+      {tracks.length === 0 && <div className="flex flex-1 items-center justify-center text-xs text-mist">{tr('Il mixer si popola quando generi o importi tracce.')}</div>}
       {tracks.map((t) => (
         <Strip key={t.id} t={t} meterRef={bindMeter(t.id)} />
       ))}
@@ -154,7 +158,7 @@ export function Mixer() {
           <button className="btn btn-cyber w-full justify-start" disabled={!tracks.length} onClick={() => void exportMix('mp3')}>
             <FileAudio size={14} /> MP3 320k
           </button>
-          <p className="mt-auto text-[10px] leading-snug text-mist">Il mixdown applica volume, pan, mute e solo correnti + master limiter.</p>
+          <p className="mt-auto text-[10px] leading-snug text-mist">{tr('Il mixdown applica volume, pan, mute e solo correnti + master limiter.')}</p>
         </div>
       </div>
     </div>

@@ -2,23 +2,25 @@ import { Pause, Play, Repeat, Square, SkipBack } from 'lucide-react'
 import clsx from 'clsx'
 import { usePlayhead } from '../lib/usePlayhead'
 import { formatBars, formatTime } from '../lib/gain'
+import { useT } from '../lib/i18n'
 import { useStudio } from '../store/useStudio'
 
 export function Transport() {
   const { isPlaying, togglePlay, stop, seek, loop, toggleLoop, settings, tracks } = useStudio()
+  const t = useT()
   const pos = usePlayhead()
   const disabled = tracks.length === 0
 
   return (
     <div className="flex items-center gap-2">
-      <button className="btn h-8 w-8 p-0" onClick={() => seek(0)} disabled={disabled} title="Torna all'inizio">
+      <button className="btn h-8 w-8 p-0" onClick={() => seek(0)} disabled={disabled} title={t("Torna all'inizio")}>
         <SkipBack size={14} />
       </button>
       <button
         className={clsx('btn h-9 w-9 p-0', isPlaying ? 'btn-cyber' : 'btn-neon')}
         onClick={togglePlay}
         disabled={disabled}
-        title="Play / Pausa (Spazio)"
+        title={t('Play / Pausa (Spazio)')}
       >
         {isPlaying ? <Pause size={16} /> : <Play size={16} className="ml-0.5" />}
       </button>

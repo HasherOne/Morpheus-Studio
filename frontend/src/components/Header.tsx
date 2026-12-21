@@ -1,12 +1,31 @@
 import { ChevronDown, FolderOpen, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { LANGS, useT } from '../lib/i18n'
 import { useStudio } from '../store/useStudio'
 import { Logo } from './Logo'
 import { TelemetryBar } from './TelemetryBar'
 import { Transport } from './Transport'
 
+function LangSelect() {
+  const uiLang = useStudio((s) => s.uiLang)
+  const setUiLang = useStudio((s) => s.setUiLang)
+  return (
+    <select
+      className="field h-7 w-16 py-0 text-[11px]"
+      value={uiLang}
+      onChange={(e) => setUiLang(e.target.value as 'it' | 'en' | 'fr')}
+      title="Lingua interfaccia / UI language / Langue"
+    >
+      {LANGS.map((l) => (
+        <option key={l.id} value={l.id}>{l.label}</option>
+      ))}
+    </select>
+  )
+}
+
 function ProjectMenu() {
   const { project, projects, openProject, newProject, renameProject, deleteProject } = useStudio()
+  const t = useT()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -21,10 +40,10 @@ function ProjectMenu() {
           className="w-32 xl:w-44 bg-transparent px-2.5 py-1.5 text-sm font-medium text-slate-100 outline-none"
           value={project?.name ?? ''}
           onChange={(e) => renameProject(e.target.value)}
-          placeholder="Progetto"
-          aria-label="Nome progetto"
+          placeholder={t('Progetto')}
+          aria-label={t('Nome progetto')}
         />
-        <button className="border-l border-edge px-2 py-1.5 text-mist hover:text-white" onClick={() => setOpen(!open)} title="Progetti">
+        <button className="border-l border-edge px-2 py-1.5 text-mist hover:text-white" onClick={() => setOpen(!open)} title={t('Progetti')}>
           <ChevronDown size={14} />
         </button>
       </div>
@@ -37,7 +56,7 @@ function ProjectMenu() {
               void newProject()
             }}
           >
-            <Plus size={14} /> Nuovo progetto
+            <Plus size={14} /> {t('Nuovo progetto')}
           </button>
           <div className="my-1 h-px bg-edge" />
           <div className="max-h-72 overflow-y-auto">
@@ -56,8 +75,8 @@ function ProjectMenu() {
                 </button>
                 <button
                   className="px-2 text-mist opacity-0 hover:text-rose-400 group-hover:opacity-100"
-                  onClick={() => confirm(`Eliminare "${p.name}"?`) && void deleteProject(p.id)}
-                  title="Elimina"
+                  onClick={() => confirm(`${t('Eliminare')} "${p.name}"?`) && void deleteProject(p.id)}
+                  title={t('Elimina')}
                 >
                   <Trash2 size={13} />
                 </button>
@@ -77,8 +96,9 @@ export function Header() {
       <div className="hidden h-8 w-px bg-edge xl:block" />
       <ProjectMenu />
       <Transport />
-      <div className="ml-auto">
+      <div className="ml-auto flex items-center gap-3">
         <TelemetryBar />
+        <LangSelect />
       </div>
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-neon/60 to-transparent" />
     </header>

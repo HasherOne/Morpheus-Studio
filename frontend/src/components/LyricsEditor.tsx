@@ -1,11 +1,13 @@
 import { Download, Eraser, Feather, ListPlus, Loader2, RefreshCw, Sparkles, Wind } from 'lucide-react'
 import clsx from 'clsx'
 import { useMemo, useState } from 'react'
+import { useT } from '../lib/i18n'
 import { analyzeBars, cleanForVoice, RHYME_COLORS } from '../lib/lyrics'
 import { lyricsFromStructure, useStudio } from '../store/useStudio'
 import { SECTION_COLORS } from '../lib/sections'
 
 function SectionEditor({ index }: { index: number }) {
+  const tr = useT()
   const project = useStudio((s) => s.project)
   const structure = useStudio((s) => s.settings.structure)
   const setLyrics = useStudio((s) => s.setLyrics)
@@ -38,13 +40,13 @@ function SectionEditor({ index }: { index: number }) {
         <div className="flex items-center gap-2">
           <span className="h-3 w-1 rounded-full" style={{ background: SECTION_COLORS[sec.type] }} />
           <span className="text-xs font-semibold">{sec.name}</span>
-          <span className="chip whitespace-nowrap">{filled}/{target} barre</span>
-          <span className="chip whitespace-nowrap" title={range ? `Target sottostile: ${range[0]}-${range[1]} sillabe` : undefined}>
-            ~{avg} sill/barra{range && <span className="text-mist/60">&nbsp;· {range[0]}-{range[1]}</span>}
+          <span className="chip whitespace-nowrap">{filled}/{target} {tr('barre')}</span>
+          <span className="chip whitespace-nowrap" title={range ? `${tr('Target sottostile:')} ${range[0]}-${range[1]} ${tr('sillabe')}` : undefined}>
+            ~{avg} sill/{tr('barra')}{range && <span className="text-mist/60">&nbsp;· {range[0]}-{range[1]}</span>}
           </span>
           {streaming && (
             <span className="ml-auto flex items-center gap-1 text-[10px] text-neon-soft">
-              <Loader2 size={11} className="animate-spin" /> scrivo…
+              <Loader2 size={11} className="animate-spin" /> {tr('scrivo…')}
             </span>
           )}
         </div>
@@ -54,22 +56,22 @@ function SectionEditor({ index }: { index: number }) {
               className="flex shrink-0 items-center gap-1 whitespace-nowrap text-[10px] text-mist hover:text-neon-soft disabled:opacity-40 disabled:hover:text-mist"
               disabled={busy || !ready || !filled || filled >= target}
               title={
-                !ready ? 'AI Lyricist non disponibile'
-                  : !filled ? 'Sezione vuota: usa Rigenera'
-                  : filled >= target ? `${sec.name} ha già ${target} barre`
-                  : `Tiene le ${filled} barre scritte e aggiunge le ${target - filled} mancanti (stessa storia, rime AABB)`
+                !ready ? tr('AI Lyricist non disponibile')
+                  : !filled ? tr('Sezione vuota: usa Rigenera')
+                  : filled >= target ? `${sec.name} ${tr('ha già')} ${target} ${tr('barre')}`
+                  : `${tr('Tiene le')} ${filled} ${tr('barre scritte e aggiunge le')} ${target - filled} ${tr('mancanti (stessa storia, rime AABB)')}`
               }
               onClick={() => generateLyrics([index], true)}
             >
-              <ListPlus size={11} /> Completa
+              <ListPlus size={11} /> {tr('Completa')}
             </button>
             <button
               className="flex shrink-0 items-center gap-1 whitespace-nowrap text-[10px] text-mist hover:text-neon-soft disabled:opacity-40 disabled:hover:text-mist"
               disabled={busy || !ready}
-              title={ready ? `Riscrivi ${sec.name} con l'AI Lyricist` : 'AI Lyricist non disponibile'}
+              title={ready ? `${tr('Riscrivi')} ${sec.name} ${tr("con l'AI Lyricist")}` : tr('AI Lyricist non disponibile')}
               onClick={() => generateLyrics([index])}
             >
-              <RefreshCw size={11} className={clsx(queued && 'animate-spin')} /> Rigenera
+              <RefreshCw size={11} className={clsx(queued && 'animate-spin')} /> {tr('Rigenera')}
             </button>
           </div>
         )}
@@ -94,7 +96,7 @@ function SectionEditor({ index }: { index: number }) {
           spellCheck={false}
           wrap="off"
           style={{ height: (Math.max(bars.length, target) + 1) * 24 + 12 }}
-          placeholder={'Scrivi le tue barre qui… usa (yeah) o *skrt* per gli ad-libs'}
+          placeholder={tr('Scrivi le tue barre qui… usa (yeah) o *skrt* per gli ad-libs')}
           onChange={(e) => {
             const next = sections.map((s, j) => (j === index ? { ...s, text: e.target.value } : s))
             setLyrics(next)
@@ -108,7 +110,7 @@ function SectionEditor({ index }: { index: number }) {
                   {String.fromCharCode(65 + b.rhymeGroup)}
                 </span>
               )}
-              {b.internal > 0 && <span className="text-cyber" title="Rime interne">◆{b.internal}</span>}
+              {b.internal > 0 && <span className="text-cyber" title={tr('Rime interne')}>◆{b.internal}</span>}
               {b.adlibs.length > 0 && <span className="text-neon-soft" title={b.adlibs.join(', ')}>✦</span>}
             </div>
           ))}
@@ -121,7 +123,7 @@ function SectionEditor({ index }: { index: number }) {
             className="flex-1 bg-transparent outline-none"
             value={sec.flow}
             readOnly={queued}
-            title="Suggerimento di flow"
+            title={tr('Suggerimento di flow')}
             onChange={(e) => setLyrics(sections.map((s, j) => (j === index ? { ...s, flow: e.target.value } : s)))}
           />
         </div>
@@ -131,6 +133,7 @@ function SectionEditor({ index }: { index: number }) {
 }
 
 function LyricistBar() {
+  const tr = useT()
   const status = useStudio((s) => s.lyricist)
   const opts = useStudio((s) => s.lyricOpts)
   const setOpts = useStudio((s) => s.setLyricOpts)
@@ -145,17 +148,17 @@ function LyricistBar() {
       <button
         className="flex items-center gap-1.5"
         onClick={() => refresh()}
-        title={status?.reason ?? (status ? `Ollama ${status.version} · ${status.host}` : 'Backend non raggiungibile')}
+        title={status?.reason ?? (status ? `Ollama ${status.version} · ${status.host}` : tr('Backend non raggiungibile'))}
       >
         <span className={clsx('h-2 w-2 rounded-full', status?.available ? 'bg-emerald-400' : status?.ollama ? 'bg-amber-400' : 'bg-rose-500')} />
-        <span className="text-mist">{status?.ollama ? `Ollama ${status.version}` : 'Ollama offline'}</span>
+        <span className="text-mist">{status?.ollama ? `Ollama ${status.version}` : tr('Ollama offline')}</span>
       </button>
       <select
         className="field h-6 w-44 py-0 text-[11px]"
         value={opts.model ?? ''}
         disabled={!status?.ollama}
         onChange={(e) => setOpts({ model: e.target.value })}
-        title="Modello LLM locale"
+        title={tr('Modello LLM locale')}
       >
         {opts.model && !llms.some((m) => m.name === opts.model) && <option value={opts.model}>{opts.model}</option>}
         {llms.map((m) => (
@@ -166,12 +169,12 @@ function LyricistBar() {
       </select>
       {missing && (
         <button className="chip border-amber-400/50 text-amber-300" disabled={busy} onClick={() => opts.model && pull(opts.model)}>
-          <Download size={11} /> Scarica {opts.model}
+          <Download size={11} /> {tr('Scarica')} {opts.model}
         </button>
       )}
       <input
         className="field h-6 min-w-[160px] flex-1 py-0 text-[11px]"
-        placeholder="Tema / concept (es. riscatto dalla periferia, notte a Milano…)"
+        placeholder={tr('Tema / concept (es. riscatto dalla periferia, notte a Milano…)')}
         value={opts.theme}
         maxLength={400}
         onChange={(e) => setOpts({ theme: e.target.value })}
@@ -181,8 +184,8 @@ function LyricistBar() {
         <option value="en">EN</option>
         <option value="fr">FR</option>
       </select>
-      <label className="flex items-center gap-1 text-mist" title="Creatività (temperature)">
-        Crea
+      <label className="flex items-center gap-1 text-mist" title={tr('Creatività (temperature)')}>
+        {tr('Crea')}
         <input
           type="range"
           min={0.3}
@@ -200,6 +203,7 @@ function LyricistBar() {
 }
 
 export function LyricsEditor() {
+  const tr = useT()
   const structure = useStudio((s) => s.settings.structure)
   const catalog = useStudio((s) => s.catalog)
   const substyle = useStudio((s) => s.settings.substyle)
@@ -224,7 +228,7 @@ export function LyricsEditor() {
       <div className="flex items-center gap-2 border-b border-edge px-3 py-2">
         <Feather size={13} className="text-neon" />
         <div className="flex gap-1 overflow-x-auto">
-          <button className={clsx('chip', sel === 'all' && 'border-neon/60 text-neon-soft')} onClick={() => setSel('all')}>Tutte</button>
+          <button className={clsx('chip', sel === 'all' && 'border-neon/60 text-neon-soft')} onClick={() => setSel('all')}>{tr('Tutte')}</button>
           {structure.map((s, i) => (
             <button key={i} className={clsx('chip whitespace-nowrap', sel === i && 'border-neon/60 text-neon-soft')} onClick={() => setSel(i)}>
               {s.name}
@@ -246,14 +250,14 @@ export function LyricsEditor() {
           <button
             className="btn h-7 text-[11px] disabled:opacity-50"
             disabled={!!activeJob}
-            title="Toglie gli ad-libs e chiude ogni barra con un punto, senza spezzare le righe"
+            title={tr('Toglie gli ad-libs e chiude ogni barra con un punto, senza spezzare le righe')}
             onClick={cleanVoice}
           >
-            <Eraser size={12} /> Pulisci per Voce
+            <Eraser size={12} /> {tr('Pulisci per Voce')}
           </button>
           <label
             className={`chip h-7 cursor-pointer select-none text-[11px] ${phoneticOn ? 'border-cyan-400/60 text-cyan-300' : 'text-zinc-500'} ${lyricOpts.language !== 'it' ? 'cursor-not-allowed opacity-50' : ''}`}
-            title="Dizione Fonetica AI: prima di ACE-Step/YuE2 il modello Ollama selezionato segna gli accenti (si-nò-nimo) sul testo inviato al motore. L'editor resta invariato."
+            title={tr("Dizione Fonetica AI: prima di ACE-Step/YuE2 il modello Ollama selezionato segna gli accenti (si-nò-nimo) sul testo inviato al motore. L'editor resta invariato.")}
           >
             <input
               type="checkbox"
@@ -267,10 +271,10 @@ export function LyricsEditor() {
           <button
             className="btn btn-neon h-7 text-[11px] disabled:opacity-50"
             disabled={!!activeJob || !ready}
-            title={sel === 'all' ? 'Scrivi tutte le sezioni con l\'AI Lyricist' : `Scrivi ${structure[sel]?.name}`}
+            title={sel === 'all' ? tr("Scrivi tutte le sezioni con l'AI Lyricist") : `${tr('Scrivi')} ${structure[sel]?.name}`}
             onClick={() => generateLyrics(sel === 'all' ? undefined : [sel])}
           >
-            <Sparkles size={12} /> {sel === 'all' ? 'Genera testo' : `Genera ${structure[sel]?.name ?? ''}`}
+            <Sparkles size={12} /> {sel === 'all' ? tr('Genera testo') : `${tr('Genera')} ${structure[sel]?.name ?? ''}`}
           </button>
         </div>
       </div>
@@ -279,10 +283,10 @@ export function LyricsEditor() {
         {sel === 'all' ? structure.map((_, i) => <SectionEditor key={i} index={i} />) : <SectionEditor index={sel} />}
       </div>
       <div className="flex gap-4 border-t border-edge px-3 py-1 text-[10px] text-mist">
-        <span><b className="text-slate-300">n</b> = sillabe/barra (giallo = fuori target)</span>
-        <span><b className="text-slate-300">A/B</b> = schema rime finali</span>
-        <span><b className="text-cyber">◆</b> = rime interne</span>
-        <span><b className="text-neon-soft">✦</b> = ad-libs</span>
+        <span><b className="text-slate-300">n</b> {tr('= sillabe/barra (giallo = fuori target)')}</span>
+        <span><b className="text-slate-300">A/B</b> {tr('= schema rime finali')}</span>
+        <span><b className="text-cyber">◆</b> {tr('= rime interne')}</span>
+        <span><b className="text-neon-soft">✦</b> {tr('= ad-libs')}</span>
         <span><b className="text-cyber">≋</b> = flow</span>
       </div>
     </div>

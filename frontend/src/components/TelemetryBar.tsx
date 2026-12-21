@@ -1,5 +1,6 @@
 import { Activity, BrainCircuit, Cpu, MemoryStick, Thermometer, Wifi, WifiOff, Zap } from 'lucide-react'
 import clsx from 'clsx'
+import { useT } from '../lib/i18n'
 import { useStudio } from '../store/useStudio'
 
 function Meter({ label, icon, value, max, unit, color, hint }: {
@@ -46,6 +47,7 @@ function Sparkline({ data }: { data: number[] }) {
 
 export function TelemetryBar() {
   const t = useStudio((s) => s.telemetry)
+  const tr = useT()
   const sys = useStudio((s) => s.system)
   const nodes = useStudio((s) => s.nodes)
   const ws = useStudio((s) => s.wsConnected)
@@ -63,7 +65,7 @@ export function TelemetryBar() {
           max={t?.gpu?.vram_total_gb ?? null}
           unit="GB"
           color="neon"
-          hint={sys?.gpu ? `${sys.gpu.name} · driver ${sys.gpu.driver ?? ''}` : 'Nessuna GPU NVIDIA rilevata'}
+          hint={sys?.gpu ? `${sys.gpu.name} · driver ${sys.gpu.driver ?? ''}` : tr('Nessuna GPU NVIDIA rilevata')}
         />
         <div className="hidden 2xl:block"><Sparkline data={hist} /></div>
       </div>
@@ -89,7 +91,7 @@ export function TelemetryBar() {
       >
         <BrainCircuit size={16} className={clsx(active ? 'text-neon-soft animate-pulseGlow' : 'text-mist')} />
         <div className="leading-tight">
-          <div className="text-[9.5px] uppercase tracking-[0.2em] text-mist">Nodo neurale</div>
+          <div className="text-[9.5px] uppercase tracking-[0.2em] text-mist">{tr('Nodo neurale')}</div>
           <div className="text-xs font-semibold text-slate-100">
             {active ? (
               <>
@@ -99,13 +101,13 @@ export function TelemetryBar() {
                 </span>
               </>
             ) : (
-              <span className="text-mist">dormiente · VRAM libera</span>
+              <span className="text-mist">{tr('dormiente · VRAM libera')}</span>
             )}
           </div>
           {active && t?.stage && <div className="max-w-[220px] truncate text-[10px] text-neon-soft">{t.stage}</div>}
         </div>
       </div>
-      <span title={ws ? 'Telemetria live connessa' : 'Riconnessione…'} className={ws ? 'text-cyber' : 'text-rose-400'}>
+      <span title={ws ? tr('Telemetria live connessa') : tr('Riconnessione…')} className={ws ? 'text-cyber' : 'text-rose-400'}>
         {ws ? <Wifi size={14} /> : <WifiOff size={14} />}
       </span>
     </div>

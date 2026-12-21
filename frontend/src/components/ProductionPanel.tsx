@@ -1,6 +1,7 @@
 import { AlertTriangle, AudioWaveform, Cloud, Cpu, Drum, Eye, EyeOff, FileText, Loader2, Mic2, Scissors, ShieldCheck, Upload, Wand2 } from 'lucide-react'
 import clsx from 'clsx'
 import { useRef, useState } from 'react'
+import { useT } from '../lib/i18n'
 import { useStudio, type Engine } from '../store/useStudio'
 
 type Mode = 'beat' | 'full'
@@ -13,11 +14,11 @@ const ENGINES: { id: Engine; node: string; label: string; desc: string; modes: M
   { id: 'minimax', node: 'minimax', label: 'MiniMax Music 3', desc: '~12 GB · Song completa FP8 · fino a 5 min', modes: ['full'] },
 ]
 
-const JOB_LABELS: Record<string, string> = { generate: 'Generazione', lyrics: 'AI Lyricist', lyricist_pull: 'Download modello' }
-
 export function ProductionPanel() {
   const { engineChoice, setEngineChoice, mode, setMode, separateStems, setSeparateStems, qualityGate, setQualityGate, seedInput, setSeedInput, execution, setExecution, runpod, setRunpod, generate, activeJob, importFile, project, nodes } =
     useStudio()
+  const tr = useT()
+  const JOB_LABELS: Record<string, string> = { generate: tr('Generazione'), lyrics: 'AI Lyricist', lyricist_pull: tr('Download modello') }
   const [showKey, setShowKey] = useState(false)
   const nodeOf = (name: string) => nodes.find((n) => n.name === name)
   const usable = (e: (typeof ENGINES)[number]) => nodeOf(e.node)?.available !== false
@@ -47,11 +48,11 @@ export function ProductionPanel() {
       </div>
       <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
         <div>
-          <span className="panel-title">Output</span>
+          <span className="panel-title">{tr('Output')}</span>
           <div className="mt-1.5 grid grid-cols-2 gap-1.5">
             {([
-              ['beat', 'Solo Beat', <Drum key="d" size={15} />],
-              ['full', 'Beat + Voce', <Mic2 key="m" size={15} />],
+              ['beat', tr('Solo Beat'), <Drum key="d" size={15} />],
+              ['full', tr('Beat + Voce'), <Mic2 key="m" size={15} />],
             ] as const).map(([m, label, icon]) => (
               <button
                 key={m}
@@ -69,7 +70,7 @@ export function ProductionPanel() {
         </div>
 
         <div>
-          <span className="panel-title">Motore audio</span>
+          <span className="panel-title">{tr('Motore audio')}</span>
           <div className="mt-1.5 space-y-1">
             {ENGINES.map((e) => {
               const info = nodeOf(e.node)
@@ -80,7 +81,7 @@ export function ProductionPanel() {
                 <button
                   key={e.id}
                   disabled={locked}
-                  title={missing ? (info?.availability_reason ?? '') : wrongMode ? `Non supporta "${mode === 'beat' ? 'Solo Beat' : 'Beat + Voce'}"` : info?.model_id}
+                  title={missing ? (info?.availability_reason ?? '') : wrongMode ? `${tr('Non supporta')} "${mode === 'beat' ? tr('Solo Beat') : tr('Beat + Voce')}"` : info?.model_id}
                   onClick={() => setEngineChoice(e.id)}
                   className={clsx(
                     'w-full rounded-lg border px-2.5 py-1.5 text-left transition',
@@ -91,7 +92,7 @@ export function ProductionPanel() {
                   <div className="flex items-center justify-between text-xs font-semibold text-slate-100">
                     {e.label}
                     {missing ? (
-                      <span className="chip text-[9px]">da installare</span>
+                      <span className="chip text-[9px]">{tr('da installare')}</span>
                     ) : (
                       info && info.est_vram_gb > 0 && <span className="font-mono text-[9px] text-mist">~{info.est_vram_gb} GB</span>
                     )}
@@ -105,11 +106,11 @@ export function ProductionPanel() {
 
         {engineChoice !== 'test_synth' && (
           <div>
-            <span className="panel-title">Esecuzione</span>
+            <span className="panel-title">{tr('Esecuzione')}</span>
             <div className="mt-1.5 grid grid-cols-2 gap-1.5">
               {([
-                ['local', 'Locale (GPU)', <Cpu key="c" size={13} />],
-                ['cloud', 'Cloud (RunPod)', <Cloud key="cl" size={13} />],
+                ['local', tr('Locale (GPU)'), <Cpu key="c" size={13} />],
+                ['cloud', tr('Cloud (RunPod)'), <Cloud key="cl" size={13} />],
               ] as const).map(([v, label, icon]) => (
                 <button
                   key={v}
@@ -153,15 +154,14 @@ export function ProductionPanel() {
                       type="button"
                       onClick={() => setShowKey(!showKey)}
                       className="shrink-0 text-mist transition hover:text-white"
-                      title={showKey ? 'Nascondi API key' : 'Mostra API key'}
+                      title={showKey ? tr('Nascondi API key') : tr('Mostra API key')}
                     >
                       {showKey ? <EyeOff size={12} /> : <Eye size={12} />}
                     </button>
                   </span>
                 </label>
                 <div className="text-[9.5px] leading-snug text-mist">
-                  Generazione su GPU cloud a piena precisione (YuE-7B / MiniMax Music 3 BF16).
-                  La separazione Demucs resta in locale.
+                  {tr('Generazione su GPU cloud a piena precisione (YuE-7B / MiniMax Music 3 BF16). La separazione Demucs resta in locale.')}
                 </div>
               </div>
             )}
@@ -177,8 +177,8 @@ export function ProductionPanel() {
           >
             {lyricBars ? <FileText size={13} className="mt-px shrink-0" /> : <AlertTriangle size={13} className="mt-px shrink-0" />}
             {lyricBars
-              ? `Voce dal testo dell'AI Lyricist: ${lyricBars} barre inviate automaticamente al motore.`
-              : 'Nessun testo: scrivi o genera le barre nella scheda AI Lyricist prima di generare la voce.'}
+              ? `${tr("Voce dal testo dell'AI Lyricist:")} ${lyricBars} ${tr('barre inviate automaticamente al motore.')}`
+              : tr('Nessun testo: scrivi o genera le barre nella scheda AI Lyricist prima di generare la voce.')}
           </div>
         )}
 
@@ -186,7 +186,7 @@ export function ProductionPanel() {
           <span className="flex items-center gap-2 text-xs">
             <Scissors size={13} className="text-neon-soft" />
             <span>
-              Stem separation <span className="text-mist">(Demucs)</span>
+              {tr('Separazione stem')} <span className="text-mist">(Demucs)</span>
               <div className="text-[10px] text-mist">Drums · Bass/808 · Melody · Vocals</div>
             </span>
           </span>
@@ -205,8 +205,8 @@ export function ProductionPanel() {
             <span className="flex items-center gap-2 text-xs">
               <ShieldCheck size={13} className="text-cyber" />
               <span>
-                Controllo Qualità Voce
-                <div className="text-[10px] text-mist">Whisper riascolta ogni blocco e ritenta una volta solo se la voce va in loop</div>
+                {tr('Controllo Qualità Voce')}
+                <div className="text-[10px] text-mist">{tr('Whisper riascolta ogni blocco e ritenta una volta solo se la voce va in loop')}</div>
               </span>
             </span>
             <input
@@ -224,7 +224,7 @@ export function ProductionPanel() {
             type="number"
             value={seedInput}
             onChange={(e) => setSeedInput(e.target.value)}
-            placeholder="vuoto = casuale"
+            placeholder={tr('vuoto = casuale')}
             className="min-w-0 flex-1 bg-transparent font-mono text-xs text-slate-200 outline-none placeholder:text-mist/60"
           />
           {(project?.renders?.length ?? 0) > 0 && (
@@ -232,16 +232,16 @@ export function ProductionPanel() {
               type="button"
               onClick={() => setSeedInput(String(project!.renders[project!.renders.length - 1].seed))}
               className="shrink-0 rounded border border-cyber/50 px-1.5 py-0.5 text-[10px] font-semibold text-cyber-soft transition hover:bg-cyber/10"
-              title="Usa il seed dell'ultimo render"
+              title={tr("Usa il seed dell'ultimo render")}
             >
-              Usa ultimo
+              {tr('Usa ultimo')}
             </button>
           )}
           <button
             type="button"
             onClick={() => setSeedInput('')}
             className="shrink-0 rounded px-1 text-xs text-mist transition hover:text-rose-400"
-            title="Svuota: torna al seed casuale"
+            title={tr('Svuota: torna al seed casuale')}
           >
             ×
           </button>
@@ -254,7 +254,7 @@ export function ProductionPanel() {
         >
           <span className="relative z-10 flex items-center justify-center gap-2">
             {generating ? <Loader2 size={16} className="animate-spin" /> : <Wand2 size={16} />}
-            {generating ? 'GENERAZIONE…' : mode === 'beat' ? 'GENERA BEAT' : 'GENERA TRACCIA'}
+            {generating ? tr('GENERAZIONE…') : mode === 'beat' ? tr('GENERA BEAT') : tr('GENERA TRACCIA')}
           </span>
           {generating && <span className="absolute inset-y-0 w-1/3 animate-drift bg-gradient-to-r from-transparent via-white/25 to-transparent" />}
         </button>
@@ -262,9 +262,9 @@ export function ProductionPanel() {
         {activeJob && (
           <div className="rounded-xl border border-edge bg-abyss p-3">
             <div className="flex items-center justify-between text-[11px]">
-              <span className="font-semibold text-slate-200">{JOB_LABELS[activeJob.kind] ?? 'Diagnostica'}</span>
+              <span className="font-semibold text-slate-200">{JOB_LABELS[activeJob.kind] ?? tr('Diagnostica')}</span>
               <span className={clsx('font-mono', activeJob.status === 'error' ? 'text-rose-400' : 'text-cyber-soft')}>
-                {activeJob.status === 'error' ? 'errore' : `${Math.round(activeJob.progress * 100)}%`}
+                {activeJob.status === 'error' ? tr('errore') : `${Math.round(activeJob.progress * 100)}%`}
               </span>
             </div>
             <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-edge">
@@ -275,7 +275,7 @@ export function ProductionPanel() {
         )}
 
         <div className="border-t border-edge pt-4">
-          <span className="panel-title">Importa audio</span>
+          <span className="panel-title">{tr('Importa audio')}</span>
           <input
             ref={fileRef}
             type="file"
@@ -288,7 +288,7 @@ export function ProductionPanel() {
             }}
           />
           <button className="btn mt-1.5 w-full" disabled={!project} onClick={() => fileRef.current?.click()}>
-            <Upload size={13} /> Aggiungi traccia (WAV/MP3/FLAC)
+            <Upload size={13} /> {tr('Aggiungi traccia (WAV/MP3/FLAC)')}
           </button>
         </div>
       </div>

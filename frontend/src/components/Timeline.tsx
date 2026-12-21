@@ -2,6 +2,7 @@ import { Headphones, Loader2, Trash2, VolumeX, ZoomIn, ZoomOut } from 'lucide-re
 import clsx from 'clsx'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import WaveSurfer from 'wavesurfer.js'
+import { useT } from '../lib/i18n'
 import type { TrackInfo } from '../lib/types'
 import { useStudio } from '../store/useStudio'
 import { SECTION_COLORS } from '../lib/sections'
@@ -40,6 +41,7 @@ const Waveform = memo(function Waveform({ peaks, duration, color, width }: { pea
 
 function TrackHeader({ t }: { t: TrackInfo }) {
   const { setChannel, removeTrack } = useStudio()
+  const tr = useT()
   return (
     <div className="flex h-full items-center gap-2 border-b border-edge px-2" style={{ height: LANE_H }}>
       <span className="h-12 w-1.5 rounded-full" style={{ background: t.color, boxShadow: `0 0 10px ${t.color}` }} />
@@ -65,7 +67,7 @@ function TrackHeader({ t }: { t: TrackInfo }) {
           {t.mixer.solo && <Headphones size={12} className="mt-0.5 text-amber-300" />}
         </div>
       </div>
-      <button className="text-mist/50 hover:text-rose-400" onClick={() => removeTrack(t.id)} title="Rimuovi traccia">
+      <button className="text-mist/50 hover:text-rose-400" onClick={() => removeTrack(t.id)} title={tr('Rimuovi traccia')}>
         <Trash2 size={12} />
       </button>
     </div>
@@ -110,6 +112,7 @@ function Playhead({ pxPerSec, follow, scroller }: { pxPerSec: number; follow: bo
 
 export function Timeline() {
   const { tracks, peaks, settings, loadingAudio, isPlaying, seek, pxPerSec, setPxPerSec, activeJob } = useStudio()
+  const tr = useT()
   const scroller = useRef<HTMLDivElement>(null)
   const [viewW, setViewW] = useState(800)
   const duration = Math.max(1, ...tracks.map((t) => t.duration))
@@ -139,30 +142,30 @@ export function Timeline() {
   return (
     <section className="panel flex min-h-0 flex-1 flex-col overflow-hidden">
       <div className="flex items-center gap-3 border-b border-edge px-4 py-2">
-        <span className="panel-title">Timeline multitraccia</span>
-        <span className="chip">{tracks.length} tracce</span>
+        <span className="panel-title">{tr('Timeline multitraccia')}</span>
+        <span className="chip">{tracks.length} {tr('tracce')}</span>
         {(loadingAudio || (activeJob && activeJob.kind === 'generate')) && (
           <span className="flex items-center gap-1 text-[11px] text-cyber-soft">
-            <Loader2 size={12} className="animate-spin" /> {loadingAudio ? 'decodifica audio…' : activeJob?.message}
+            <Loader2 size={12} className="animate-spin" /> {loadingAudio ? tr('decodifica audio…') : activeJob?.message}
           </span>
         )}
         <div className="ml-auto flex items-center gap-1">
           <button className="btn h-7 w-7 p-0" onClick={() => setPxPerSec(Math.max(4, px / 1.4))} title="Zoom out"><ZoomOut size={13} /></button>
-          <button className="btn h-7 px-2 text-[10px]" onClick={() => setPxPerSec(0)} title="Adatta">FIT</button>
+          <button className="btn h-7 px-2 text-[10px]" onClick={() => setPxPerSec(0)} title={tr('Adatta')}>FIT</button>
           <button className="btn h-7 w-7 p-0" onClick={() => setPxPerSec(Math.min(400, px * 1.4))} title="Zoom in"><ZoomIn size={13} /></button>
         </div>
       </div>
       <div ref={scroller} className="relative min-h-0 flex-1 overflow-auto">
         {tracks.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-mist">
-            <div className="text-sm">Nessuna traccia.</div>
-            <div className="text-xs">Scegli uno stile e premi <span className="text-neon-soft">GENERA</span>, oppure importa un file audio.</div>
+            <div className="text-sm">{tr('Nessuna traccia.')}</div>
+            <div className="text-xs">{tr('Scegli uno stile e premi')} <span className="text-neon-soft">GENERA</span>{tr(', oppure importa un file audio.')}</div>
           </div>
         ) : (
           <div className="flex" style={{ width: width + HEADER_W }}>
             <div className="sticky left-0 z-20 shrink-0 border-r border-edge bg-panel" style={{ width: HEADER_W }}>
               <div className="h-5 border-b border-edge bg-abyss" />
-              <div className="flex h-6 items-center border-b border-edge px-2 text-[9.5px] uppercase tracking-widest text-mist">Sezioni</div>
+              <div className="flex h-6 items-center border-b border-edge px-2 text-[9.5px] uppercase tracking-widest text-mist">{tr('Sezioni')}</div>
               {tracks.map((t) => (
                 <TrackHeader key={t.id} t={t} />
               ))}

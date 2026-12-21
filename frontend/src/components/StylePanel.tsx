@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowUp, Plus, SlidersHorizontal, Sparkles, X } from 'lucide-react'
 import clsx from 'clsx'
+import { useT } from '../lib/i18n'
 import { useStudio } from '../store/useStudio'
 import type { Section, SectionType } from '../lib/types'
 import { SECTION_COLORS, SECTION_LABEL } from '../lib/sections'
@@ -8,6 +9,7 @@ function StructureEditor() {
   const structure = useStudio((s) => s.settings.structure)
   const setStructure = useStudio((s) => s.setStructure)
   const bpm = useStudio((s) => s.settings.bpm)
+  const tr = useT()
   const totalBars = structure.reduce((a, s) => a + s.bars, 0)
   const seconds = (totalBars * 4 * 60) / bpm
 
@@ -29,7 +31,7 @@ function StructureEditor() {
   return (
     <div>
       <div className="mb-2 flex items-center justify-between">
-        <span className="panel-title">Struttura brano</span>
+        <span className="panel-title">{tr('Struttura brano')}</span>
         <span className="font-mono text-[10px] text-mist">
           {totalBars} bar · {Math.floor(seconds / 60)}:{String(Math.round(seconds % 60)).padStart(2, '0')}
         </span>
@@ -64,16 +66,16 @@ function StructureEditor() {
               className="w-10 rounded bg-panel2 px-1 py-0.5 text-center font-mono text-[11px] outline-none"
               value={s.bars}
               onChange={(e) => update(i, { bars: Math.max(1, Math.min(64, Number(e.target.value) || 1)) })}
-              title="Battute"
+              title={tr('Battute')}
             />
             <div className="flex opacity-40 group-hover:opacity-100">
-              <button className="p-0.5 hover:text-cyber" onClick={() => move(i, -1)} title="Su"><ArrowUp size={11} /></button>
-              <button className="p-0.5 hover:text-cyber" onClick={() => move(i, 1)} title="Giù"><ArrowDown size={11} /></button>
+              <button className="p-0.5 hover:text-cyber" onClick={() => move(i, -1)} title={tr('Su')}><ArrowUp size={11} /></button>
+              <button className="p-0.5 hover:text-cyber" onClick={() => move(i, 1)} title={tr('Giù')}><ArrowDown size={11} /></button>
               <button
                 className="p-0.5 hover:text-rose-400 disabled:opacity-30"
                 disabled={structure.length <= 1}
                 onClick={() => setStructure(structure.filter((_, j) => j !== i))}
-                title="Rimuovi"
+                title={tr('Rimuovi')}
               >
                 <X size={11} />
               </button>
@@ -96,6 +98,7 @@ export function StylePanel() {
   const catalog = useStudio((s) => s.catalog)
   const settings = useStudio((s) => s.settings)
   const { setGenre, applySubstyle, setSettings } = useStudio()
+  const tr = useT()
   if (!catalog) return <aside className="panel m-2 w-[300px] animate-pulse" />
 
   const [root, ...modeParts] = settings.key.split(' ')
@@ -107,7 +110,7 @@ export function StylePanel() {
   return (
     <aside className="panel flex w-[300px] shrink-0 flex-col overflow-hidden">
       <div className="flex items-center justify-between border-b border-edge px-4 py-3">
-        <span className="panel-title"><SlidersHorizontal size={13} className="text-neon" /> Stile & Sottogenere</span>
+        <span className="panel-title"><SlidersHorizontal size={13} className="text-neon" /> {tr('Stile & Sottogenere')}</span>
       </div>
       <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4">
         <div className="grid grid-cols-3 gap-1 rounded-xl border border-edge bg-abyss p-1">
@@ -126,7 +129,7 @@ export function StylePanel() {
         </div>
 
         <div className="space-y-1.5">
-          <span className="panel-title">Sottostili</span>
+          <span className="panel-title">{tr('Sottostili')}</span>
           {subs.map((s) => (
             <button
               key={s.id}
@@ -172,7 +175,7 @@ export function StylePanel() {
         </div>
 
         <div>
-          <span className="panel-title mb-1.5">Tonalità (Key)</span>
+          <span className="panel-title mb-1.5">{tr('Tonalità (Key)')}</span>
           <div className="mt-1.5 grid grid-cols-6 gap-1">
             {catalog.key_roots.map((r) => (
               <button
@@ -197,7 +200,7 @@ export function StylePanel() {
         <StructureEditor />
 
         <div>
-          <span className="panel-title"><Sparkles size={12} className="text-cyber" /> Prompt sonoro</span>
+          <span className="panel-title"><Sparkles size={12} className="text-cyber" /> {tr('Prompt sonoro')}</span>
           <textarea
             className="field mt-1.5 h-20 resize-none text-xs leading-relaxed"
             value={settings.prompt}
