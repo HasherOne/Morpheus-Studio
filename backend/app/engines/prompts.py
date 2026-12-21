@@ -14,11 +14,12 @@ _TAGS = {"intro": "Intro", "verse": "Verse", "chorus": "Chorus", "bridge": "Brid
 _NAME_TYPES = (("ritornello", "chorus"), ("hook", "chorus"), ("chorus", "chorus"),
                ("strofa", "verse"), ("verse", "verse"), ("ponte", "bridge"),
                ("bridge", "bridge"), ("intro", "intro"), ("outro", "outro"))
-YUE_DICTION_IT = "italian rap, clear italian pronunciation, dry lead vocal, no vocal ad-libs"
+YUE_DICTION_IT = ("natural italian vocals, relaxed conversational flow, "
+                  "every syllable articulated, dry lead vocal")
 PHRASING = "steady rhythmic pocket, clean phrasing"
 RAGE_IT_VOCAL = ("hard aggressive Italian rap vocals, powerful clear diction, heavy rhythmic flow, "
                  "no vocal distortion, no screaming, no autotune")
-DICTION = {"it": "clear articulated Italian vocals, crisp diction, front-center lead rap vocal",
+DICTION = {"it": "clear articulated Italian vocals, natural phrasing, crisp diction, front-center lead vocal",
            "en": "clear articulated English vocals, crisp diction, front-center lead rap vocal",
            "fr": "french rap, clear french pronunciation, rhythmic trap flow, dry lead vocal"}
 
@@ -73,6 +74,7 @@ def lyrics_sections(project: dict[str, Any], engine: str = "ace_step") -> list[t
         if lines:
             out.append((section_tag(sec), lines))
     if engine == "yue":
+        out = [(tag, split_long_bars(lines)) for tag, lines in out]
         out = yue_empty_intro(out)
     breathe_before_chorus([tag for tag, _ in out], [lines for _, lines in out])
     return out
@@ -155,6 +157,35 @@ def line_length_factor(line: str, base: int = SYL_BASE) -> float:
 def yue_line_cost(line: str, bpm: float) -> float:
     """Seconds one sung line occupies, scaled by its syllable count."""
     return yue_line_seconds(bpm) * line_length_factor(line)
+
+
+# A bar past ~13 syllables is still sung in ~2 bars: the model rushes and eats
+# syllables. Splitting it into two half-lines gives the singer air — the editor
+# text is untouched; only the tagged text sent to YuE2 changes.
+YUE_MAX_SYLLABLES = 13
+
+
+def split_long_bars(lines: list[str], max_syllables: int = YUE_MAX_SYLLABLES) -> list[str]:
+    """Halve bars over ``max_syllables`` at a word boundary near the mid-syllable
+    point (preferring an existing comma). The first half ends with ``,`` (a
+    continuation breath), the second keeps the bar's rhyming end word."""
+    out: list[str] = []
+    for line in lines:
+        body = line.rstrip(" .,…")
+        words = body.split()
+        if len(words) < 3 or syllable_count(body) <= max_syllables:
+            out.append(line)
+            continue
+        half = syllable_count(body) / 2
+        cut, best, acc = 1, 1e9, 0
+        for i in range(1, len(words)):
+            acc += syllable_count(words[i - 1])
+            score = abs(acc - half) * (0.6 if words[i - 1].endswith(",") else 1.0)
+            if score < best:
+                cut, best = i, score
+        out.append(" ".join(words[:cut]).rstrip(",") + ",")
+        out.append(" ".join(words[cut:]).rstrip(".,") + ".")
+    return out
 
 
 def yue_seconds(lyrics: str, bpm: float) -> float:

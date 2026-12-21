@@ -40,8 +40,8 @@ class PromptTests(unittest.TestCase):
     def test_caption_mentions_vocals_only_when_requested(self):
         self.assertIn("rap vocals", prompts.caption(SETTINGS, True))
         self.assertTrue(prompts.caption(SETTINGS, True, "it").endswith(
-            ", clear articulated Italian vocals, crisp diction, front-center lead rap vocal, "
-            "steady rhythmic pocket, clean phrasing"))
+            ", clear articulated Italian vocals, natural phrasing, crisp diction, "
+            "front-center lead vocal, steady rhythmic pocket, clean phrasing"))
         self.assertNotIn("Italian", prompts.caption(SETTINGS, False, "it"))
         self.assertIn("instrumental", prompts.caption(SETTINGS, False))
 
@@ -137,6 +137,21 @@ class PlanTests(unittest.TestCase):
             {"name": "Ritornello", "type": "chorus", "bars": 4}]}, "lyrics": lyr})
         self.assertEqual(sections[0]["lines"][-1], "Barra due...")
         self.assertEqual(lyr["sections"][0]["text"], "Barra uno\nBarra due!")
+
+    def test_yue_splits_bars_over_thirteen_syllables(self):
+        lyr = {"language": "it", "sections": [
+            {"name": "Strofa 1", "type": "verse",
+             "text": "Dove il mio spirito combatte una guerra infinita e muore\nBarra corta"}]}
+        yue = pipeline.plan("yue", "full", project(lyr), 1).lyrics
+        sung = [line for line in yue.splitlines() if line and not line.startswith("[")]
+        self.assertEqual(len(sung), 3)  # the long bar became two half-lines
+        self.assertTrue(sung[0].endswith(","))
+        self.assertTrue(sung[1].endswith("."))
+        for part in sung[:2]:
+            self.assertLessEqual(prompts.syllable_count(part), prompts.YUE_MAX_SYLLABLES)
+        # ACE-Step keeps the bar whole
+        ace = pipeline.plan("ace_step", "full", project(lyr), 1).lyrics
+        self.assertIn("guerra infinita e muore.", ace)
 
     def test_yue_duration_follows_sung_lines_only(self):
         yue = pipeline.plan("yue", "full", project(), 1)
