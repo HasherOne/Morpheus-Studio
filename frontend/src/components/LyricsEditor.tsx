@@ -34,11 +34,11 @@ function SectionEditor({ index }: { index: number }) {
         streaming ? 'border-neon/70 shadow-[0_0_18px_rgba(168,85,247,0.35)]' : queued ? 'border-neon/30' : 'border-edge',
       )}
     >
-      <div className="flex items-center gap-2 border-b border-edge px-3 py-1.5">
+      <div className="flex flex-wrap items-center gap-2 border-b border-edge px-3 py-1.5">
         <span className="h-3 w-1 rounded-full" style={{ background: SECTION_COLORS[sec.type] }} />
         <span className="text-xs font-semibold">{sec.name}</span>
-        <span className="chip">{filled}/{target} barre</span>
-        <span className="chip" title={range ? `Target sottostile: ${range[0]}-${range[1]} sillabe` : undefined}>
+        <span className="chip whitespace-nowrap">{filled}/{target} barre</span>
+        <span className="chip whitespace-nowrap" title={range ? `Target sottostile: ${range[0]}-${range[1]} sillabe` : undefined}>
           ~{avg} sill/barra{range && <span className="text-mist/60">&nbsp;· {range[0]}-{range[1]}</span>}
         </span>
         {streaming ? (
@@ -48,7 +48,7 @@ function SectionEditor({ index }: { index: number }) {
         ) : (
           <>
           <button
-            className="ml-auto flex items-center gap-1 text-[10px] text-mist hover:text-neon-soft disabled:opacity-40 disabled:hover:text-mist"
+            className="ml-auto flex shrink-0 items-center gap-1 whitespace-nowrap text-[10px] text-mist hover:text-neon-soft disabled:opacity-40 disabled:hover:text-mist"
             disabled={busy || !ready || !filled || filled >= target}
             title={
               !ready ? 'AI Lyricist non disponibile'
@@ -61,7 +61,7 @@ function SectionEditor({ index }: { index: number }) {
             <ListPlus size={11} /> Completa
           </button>
           <button
-            className="flex items-center gap-1 text-[10px] text-mist hover:text-neon-soft disabled:opacity-40 disabled:hover:text-mist"
+            className="flex shrink-0 items-center gap-1 whitespace-nowrap text-[10px] text-mist hover:text-neon-soft disabled:opacity-40 disabled:hover:text-mist"
             disabled={busy || !ready}
             title={ready ? `Riscrivi ${sec.name} con l'AI Lyricist` : 'AI Lyricist non disponibile'}
             onClick={() => generateLyrics([index])}
