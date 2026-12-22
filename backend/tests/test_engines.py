@@ -194,8 +194,8 @@ class PlanTests(unittest.TestCase):
         sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "workers"))
         import yue_worker
         s = {"temperature": 0.95, "top_p": 0.92, "repetition_penalty": 1.12}
-        self.assertEqual(yue_worker.semantic_budget(60.0), {**s, "max_tokens": (60 + 6) * 25})
-        self.assertEqual(yue_worker.semantic_budget(60.0)["max_tokens"] - 60 * 25, 150)
+        self.assertEqual(yue_worker.semantic_budget(60.0), {**s, "max_tokens": (60 + 4) * 25})
+        self.assertEqual(yue_worker.semantic_budget(60.0)["max_tokens"] - 60 * 25, 100)
         self.assertEqual(yue_worker.semantic_budget(5.0), {**s, "max_tokens": 400})
         self.assertEqual(yue_worker.semantic_budget(None), s)
         self.assertEqual(yue_worker.semantic_budget(5000.0), {**s, "max_tokens": yue_worker.MAX_TOKENS})
