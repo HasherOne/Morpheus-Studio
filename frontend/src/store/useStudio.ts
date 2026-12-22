@@ -56,6 +56,7 @@ interface StudioState {
   seedInput: string
   guidance: number
   vocalTemp: number
+  vocalCot: 'auto' | 'full' | 'melody' | 'off'
   execution: Execution
   runpod: RunPodCreds
   activeJob: Job | null
@@ -82,6 +83,7 @@ interface StudioState {
   setSeedInput: (v: string) => void
   setGuidance: (v: number) => void
   setVocalTemp: (v: number) => void
+  setVocalCot: (v: 'auto' | 'full' | 'melody' | 'off') => void
   setExecution: (v: Execution) => void
   setRunpod: (patch: Partial<RunPodCreds>) => void
 
@@ -289,6 +291,7 @@ export const useStudio = create<StudioState>((set, get) => {
     seedInput: '',
     guidance: 1.0,
     vocalTemp: 0.95,
+    vocalCot: 'auto',
     execution: 'local',
     runpod: { url: '', key: '' },
     activeJob: null,
@@ -379,6 +382,7 @@ export const useStudio = create<StudioState>((set, get) => {
     setSeedInput: (seedInput: string) => set({ seedInput }),
     setGuidance: (guidance: number) => set({ guidance }),
     setVocalTemp: (vocalTemp: number) => set({ vocalTemp }),
+    setVocalCot: (vocalCot: 'auto' | 'full' | 'melody' | 'off') => set({ vocalCot }),
     setExecution: (execution: Execution) => {
       set({ execution })
       localStorage.setItem('morpheus:execution', execution)
@@ -423,7 +427,7 @@ export const useStudio = create<StudioState>((set, get) => {
       if (!p) p = await get().newProject()
       try {
         get().pause()
-        const { engineChoice, mode, separateStems, qualityGate, seedInput, settings, lyricOpts, execution, runpod, guidance, vocalTemp } = get()
+        const { engineChoice, mode, separateStems, qualityGate, seedInput, settings, lyricOpts, execution, runpod, guidance, vocalTemp, vocalCot } = get()
         const vocal = mode === 'full' && engineChoice !== 'test_synth'
         const sections = get().project?.lyrics.sections ?? []
         const job = await api.generate(p.id, {
@@ -436,6 +440,7 @@ export const useStudio = create<StudioState>((set, get) => {
           execution,
           ...(engineChoice === 'yue' && guidance > 1 && { guidance }),
           ...(engineChoice === 'yue' && vocalTemp !== 0.95 && { vocal_temperature: vocalTemp }),
+          ...(engineChoice === 'yue' && vocalCot !== 'auto' && { vocal_cot: vocalCot }),
           ...(execution === 'cloud' && {
             runpod_endpoint_url: runpod.url.trim(),
             runpod_api_key: runpod.key.trim(),

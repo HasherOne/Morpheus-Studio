@@ -309,7 +309,7 @@ def _submit_ai_generation(p: dict, req: GenerateRequest) -> dict:
     engine_src = _engine_project(p, req)
     try:
         plan = pipeline.plan(req.engine, req.mode, engine_src, seed, req.guidance,
-                             req.vocal_temperature)
+                             req.vocal_temperature, req.vocal_cot)
     except pipeline.PipelineError as exc:
         raise HTTPException(400, str(exc)) from exc
     runpod_cfg = None
@@ -341,7 +341,7 @@ def _submit_ai_generation(p: dict, req: GenerateRequest) -> dict:
             engine_project, phonetic_note = await phonetic_ai.accent_project(engine_src,
                                                                              req.lyricist_model, update)
             engine_plan = pipeline.plan(req.engine, req.mode, engine_project, seed, req.guidance,
-                                        req.vocal_temperature)
+                                        req.vocal_temperature, req.vocal_cot)
             if phonetic_note:
                 update(0.03, phonetic_note)
         stems = await pipeline.produce(engine_plan, engine_src["settings"], out_dir, update,

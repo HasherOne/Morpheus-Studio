@@ -50,6 +50,9 @@ class GenerateRequest(BaseModel):
     guidance: float | None = Field(None, ge=1.0, le=3.0)
     # YuE2 semantic sampling temperature: lower = more faithful, less improvised.
     vocal_temperature: float | None = Field(None, ge=0.5, le=1.2)
+    # YuE2 chain-of-thought plan: "full" plans melody+lyrics, "melody" only the
+    # melodic structure, "off" skips planning (None = engine default).
+    vocal_cot: Literal["full", "melody", "off"] | None = None
     lyricist_model: str | None = Field(None, max_length=120)
     # "Cloud (RunPod)": generation on a remote serverless endpoint at full precision;
     # credentials from the request, RUNPOD_ENDPOINT_URL/RUNPOD_API_KEY env as fallback

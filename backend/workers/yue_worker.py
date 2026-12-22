@@ -74,6 +74,8 @@ def run(pipe, req: dict) -> dict:
     if req.get("temperature"):
         sampling["temperature"] = float(req["temperature"])
     extra = {"cfg_scale": float(req["guidance"])} if req.get("guidance") else {}
+    if req.get("cot"):
+        extra["cot"] = req["cot"]
     song = pipe(style=req["caption"], lyrics=req["lyrics"], seed=int(req["seed"]),
                 semantic_sampling=sampling, on_progress=on_progress,
                 **extra)

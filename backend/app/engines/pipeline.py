@@ -54,10 +54,12 @@ class Plan:
     language: str
     guidance: float | None = None
     vocal_temperature: float | None = None
+    vocal_cot: str | None = None
 
 
 def plan(engine: str, mode: str, project: dict[str, Any], seed: int,
-         guidance: float | None = None, vocal_temperature: float | None = None) -> Plan:
+         guidance: float | None = None, vocal_temperature: float | None = None,
+         vocal_cot: str | None = None) -> Plan:
     """Validate the request and derive every engine input from the project."""
     if engine == "musicgen" and mode == "full":
         raise PipelineError("MusicGen genera solo strumentali: per Beat + Voce usa ACE-Step o YuE2")
@@ -83,7 +85,7 @@ def plan(engine: str, mode: str, project: dict[str, Any], seed: int,
     else:
         seconds = prompts.song_seconds(settings)
     return Plan(engine, mode, seed, seconds, caption, lyrics, language,
-                guidance, vocal_temperature)
+                guidance, vocal_temperature, vocal_cot)
 
 
 def worker_request(p: Plan, settings: dict[str, Any], out_dir: str,
@@ -96,6 +98,8 @@ def worker_request(p: Plan, settings: dict[str, Any], out_dir: str,
         req["guidance"] = p.guidance
     if p.vocal_temperature:
         req["temperature"] = p.vocal_temperature
+    if p.vocal_cot:
+        req["cot"] = p.vocal_cot
     return req
 
 
@@ -108,6 +112,8 @@ def runpod_request(p: Plan, settings: dict[str, Any], seed: int | None = None) -
         req["guidance"] = p.guidance
     if p.vocal_temperature:
         req["temperature"] = p.vocal_temperature
+    if p.vocal_cot:
+        req["cot"] = p.vocal_cot
     return req
 
 

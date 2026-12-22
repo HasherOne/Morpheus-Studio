@@ -15,7 +15,7 @@ const ENGINES: { id: Engine; node: string; label: string; desc: string; modes: M
 ]
 
 export function ProductionPanel() {
-  const { engineChoice, setEngineChoice, mode, setMode, separateStems, setSeparateStems, qualityGate, setQualityGate, seedInput, setSeedInput, guidance, setGuidance, vocalTemp, setVocalTemp, execution, setExecution, runpod, setRunpod, generate, activeJob, importFile, project, nodes } =
+  const { engineChoice, setEngineChoice, mode, setMode, separateStems, setSeparateStems, qualityGate, setQualityGate, seedInput, setSeedInput, guidance, setGuidance, vocalTemp, setVocalTemp, vocalCot, setVocalCot, execution, setExecution, runpod, setRunpod, generate, activeJob, importFile, project, nodes } =
     useStudio()
   const tr = useT()
   const JOB_LABELS: Record<string, string> = { generate: tr('Generazione'), lyrics: 'AI Lyricist', lyricist_pull: tr('Download modello') }
@@ -245,6 +245,20 @@ export function ProductionPanel() {
               title={tr('YuE2: più basso = più fedele al testo, più alto = più libero')}
             />
             <div className="text-[10px] text-mist">{tr('Più basso = più fedele al testo, più alto = più libero')}</div>
+            <div className="mt-2 flex items-center justify-between text-xs">
+              <span>{tr('Piano melodico')}</span>
+              <select
+                value={vocalCot}
+                onChange={(e) => setVocalCot(e.target.value as 'auto' | 'full' | 'melody' | 'off')}
+                className="rounded border border-edge bg-abyss px-1.5 py-0.5 text-[11px] text-slate-200 outline-none"
+                title={tr('YuE2: cosa pianifica il modello prima di cantare (melody può stabilizzare il groove)')}
+              >
+                <option value="auto">{tr('Auto')}</option>
+                <option value="full">{tr('Completo')}</option>
+                <option value="melody">{tr('Solo melodia')}</option>
+                <option value="off">{tr('Spento')}</option>
+              </select>
+            </div>
           </div>
         )}
 

@@ -98,6 +98,11 @@ const EN: Record<string, string> = {
     'Lower = more faithful to the lyrics, higher = freer',
   'YuE2: più basso = più fedele al testo, più alto = più libero':
     'YuE2: lower = more faithful to the lyrics, higher = freer',
+  'Piano melodico': 'Melodic plan',
+  'YuE2: cosa pianifica il modello prima di cantare (melody può stabilizzare il groove)':
+    'YuE2: what the model plans before singing (melody may stabilize the groove)',
+  'Solo melodia': 'Melody only',
+  'Spento': 'Off',
   'vuoto = casuale': 'empty = random',
   'Usa ultimo': 'Use last',
   "Usa il seed dell'ultimo render": "Use the last render's seed",
@@ -235,6 +240,11 @@ const FR: Record<string, string> = {
     'Plus bas = plus fidèle aux paroles, plus haut = plus libre',
   'YuE2: più basso = più fedele al testo, più alto = più libero':
     'YuE2 : plus bas = plus fidèle aux paroles, plus haut = plus libre',
+  'Piano melodico': 'Plan mélodique',
+  'YuE2: cosa pianifica il modello prima di cantare (melody può stabilizzare il groove)':
+    'YuE2 : ce que le modèle planifie avant de chanter (melody peut stabiliser le groove)',
+  'Solo melodia': 'Mélodie seule',
+  'Spento': 'Désactivé',
   'vuoto = casuale': 'vide = aléatoire',
   'Usa ultimo': 'Dernier',
   "Usa il seed dell'ultimo render": 'Utiliser le seed du dernier rendu',

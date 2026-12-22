@@ -55,7 +55,7 @@ if os.path.isdir(VOLUME_ROOT):
     os.environ["HF_HOME"] = VOLUME_HF
 
 # Bumped on every handler change so diagnose/output can prove which code ran.
-HANDLER_VERSION = "yue-temp-12"
+HANDLER_VERSION = "yue-cot-13"
 # YuE2 semantic codec: ~25 audio tokens per second of audio.
 YUE_TOKENS_PER_S, YUE_TAIL_S, YUE_MAX_TOKENS = 25, 4.0, 20000
 YUE_SAMPLING = {"temperature": 0.95, "top_p": 0.92, "repetition_penalty": 1.12}
@@ -210,6 +210,8 @@ def _render_yue(pipe, inp: dict, progress: Progress):
     if inp.get("temperature"):
         sampling["temperature"] = float(inp["temperature"])
     extra = {"cfg_scale": float(inp["guidance"])} if inp.get("guidance") else {}
+    if inp.get("cot"):
+        extra["cot"] = inp["cot"]
     song = pipe(style=inp["prompt"], lyrics=inp.get("lyrics") or "", seed=int(inp["seed"]),
                 semantic_sampling=sampling,
                 on_progress=on_progress, **extra)
