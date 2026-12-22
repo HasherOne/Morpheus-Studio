@@ -75,6 +75,7 @@ export const api = {
       guidance?: number
       vocal_temperature?: number
       vocal_cot?: 'full' | 'melody' | 'off'
+      takes?: number
       lyricist_model?: string | null
       execution?: 'local' | 'cloud'
       runpod_endpoint_url?: string

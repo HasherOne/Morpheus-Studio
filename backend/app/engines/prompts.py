@@ -76,11 +76,12 @@ def lyrics_sections(project: dict[str, Any], engine: str = "ace_step") -> list[t
         lines = engine_lines(project, sec.get("text", ""), engine)
         if lines:
             out.append((section_tag(sec), lines))
+    lang = project.get("lyrics", {}).get("language", "it")
     if engine == "yue":
-        out = [(tag, split_long_bars(lines)) for tag, lines in out]
-    if project.get("lyrics", {}).get("language", "it") == "it":
-        out = [(tag, [internal_breath(line) for line in lines]) for tag, lines in out]
-        out = [(tag, anchor_pause(lines)) for tag, lines in out]
+        out = [(tag, split_long_bars(lines, lang=lang)) for tag, lines in out]
+    if lang in _BREATH_LANGS:
+        out = [(tag, [internal_breath(line, lang) for line in lines]) for tag, lines in out]
+        out = [(tag, anchor_pause(lines, lang)) for tag, lines in out]
     breathe_between_sections([tag for tag, _ in out], [lines for _, lines in out])
     return out
 
@@ -156,28 +157,83 @@ YUE_MAX_SYLLABLES = 18
 
 
 _WEAK_END = {
-    "a", "di", "da", "in", "con", "su", "per", "tra", "fra", "e", "ed", "o", "ma",
-    "se", "che", "il", "lo", "la", "i", "gli", "le", "un", "una", "del", "della",
-    "nel", "nella", "sul", "non", "più", "come", "quando", "dove",
-    "mi", "ti", "si", "ci", "vi", "ne", "li",
+    "it": {
+        "a", "di", "da", "in", "con", "su", "per", "tra", "fra", "e", "ed", "o", "ma",
+        "se", "che", "il", "lo", "la", "i", "gli", "le", "un", "una", "del", "della",
+        "nel", "nella", "sul", "non", "più", "come", "quando", "dove",
+        "mi", "ti", "si", "ci", "vi", "ne", "li",
+    },
+    "en": {
+        "a", "an", "the", "to", "of", "in", "on", "at", "for", "with", "by", "from",
+        "and", "or", "but", "as", "if", "than", "that", "this", "these", "those",
+        "my", "your", "his", "her", "our", "their", "its", "me", "you", "him", "us",
+        "them", "be", "is", "are", "was", "were", "do", "does", "did", "have", "has",
+        "had", "will", "would", "can", "could", "shall", "should", "may", "might",
+        "must", "not", "no", "so", "just", "like", "i", "we", "he", "she", "it", "they",
+    },
+    "fr": {
+        "le", "la", "les", "un", "une", "des", "de", "du", "à", "au", "aux", "en",
+        "dans", "sur", "sous", "pour", "par", "avec", "sans", "et", "ou", "mais",
+        "que", "qui", "quoi", "dont", "où", "comme", "si", "ne", "pas", "plus",
+        "je", "tu", "il", "elle", "nous", "vous", "ils", "elles", "me", "te", "se",
+        "ce", "ces", "son", "sa", "ses", "mon", "ma", "mes", "ton", "ta", "tes",
+        "leur", "leurs", "ni", "chez", "vers", "entre", "y", "là",
+    },
 }
-_WEAK_START = {"e", "ed", "o", "ma", "che", "se", "né"}
+_WEAK_START = {
+    "it": {"e", "ed", "o", "ma", "che", "se", "né"},
+    "en": {"and", "or", "but", "so", "yet", "that", "if"},
+    "fr": {"et", "ou", "mais", "que", "qui", "si", "ni"},
+}
 _PREPS = {
-    "di", "a", "da", "in", "con", "su", "per", "tra", "fra", "del", "dello", "della",
-    "dei", "nel", "nello", "nella", "sul", "sullo", "sulla", "al", "allo", "alla",
-    "dal", "dallo", "dalla", "col", "coi",
+    "it": {
+        "di", "a", "da", "in", "con", "su", "per", "tra", "fra", "del", "dello",
+        "della", "dei", "nel", "nello", "nella", "sul", "sullo", "sulla", "al",
+        "allo", "alla", "dal", "dallo", "dalla", "col", "coi",
+    },
+    "en": {
+        "of", "to", "in", "on", "at", "for", "with", "by", "from", "into", "onto",
+        "upon", "about", "against", "between", "through", "during", "before",
+        "after", "under", "over", "without", "within", "toward", "towards",
+        "behind", "beneath", "beside", "besides", "beyond", "near", "across",
+        "around", "along", "among",
+    },
+    "fr": {
+        "de", "du", "des", "à", "au", "aux", "en", "dans", "sur", "sous", "pour",
+        "par", "avec", "sans", "chez", "entre", "vers", "avant", "après", "contre",
+        "pendant", "depuis", "jusque", "selon", "malgré", "hormis", "sauf",
+    },
 }
 # Words that naturally OPEN a phrase after a breath (relative clauses, adverbials).
-_BREATH_START = _WEAK_START | {
-    "come", "quando", "dove", "mentre", "insieme", "però", "poi", "dopo", "senza",
-    "dentro", "fuori", "sotto", "sopra", "dietro", "contro", "verso", "fino", "anche",
-    "pure", "ancora", "sempre", "mai", "già", "non", "qui", "là", "quasi",
+_BREATH_START = {
+    "it": _WEAK_START["it"] | {
+        "come", "quando", "dove", "mentre", "insieme", "però", "poi", "dopo", "senza",
+        "dentro", "fuori", "sotto", "sopra", "dietro", "contro", "verso", "fino",
+        "anche", "pure", "ancora", "sempre", "mai", "già", "non", "qui", "là", "quasi",
+    },
+    "en": _WEAK_START["en"] | {
+        "when", "where", "while", "though", "although", "because", "unless", "until",
+        "as", "like", "than", "then", "now", "still", "even", "never", "always",
+        "again", "inside", "outside", "under", "over", "behind", "beyond", "without",
+        "within", "toward", "through", "across", "once", "almost", "nearly",
+    },
+    "fr": _WEAK_START["fr"] | {
+        "quand", "où", "comme", "si", "donc", "car", "alors", "encore", "déjà",
+        "jamais", "toujours", "même", "aussi", "sans", "sous", "sur", "dans",
+        "entre", "vers", "contre", "après", "avant", "presque", "plus", "puis",
+        "tandis", "lorsque", "puisque", "parce",
+    },
 }
+_BREATH_LANGS = set(_BREATH_START)
 _BREATH_MIN_SYLLABLES = 11   # bars longer than this get an internal breath comma
 _BREATH_TAIL = (4, 8)        # syllables after the breath: the short landing tail
 
 
-def internal_breath(line: str) -> str:
+def _pick(table: dict[str, set[str]], lang: str) -> set[str]:
+    return table.get(lang, table["it"])
+
+
+def internal_breath(line: str, lang: str = "it") -> str:
     """Insert a ``,`` micro-suspense inside a long bar just before the landing tail
     (4-8 syllables): "della mia anima, perdutamente". Prefers the latest boundary
     after a content word and before relative/adverbial starters; never after a
@@ -187,16 +243,18 @@ def internal_breath(line: str) -> str:
     words = body.split()
     if len(words) < 4 or "," in body or syllable_count(body) <= _BREATH_MIN_SYLLABLES:
         return line
+    weak_end, breath_start, preps = (_pick(_WEAK_END, lang), _pick(_BREATH_START, lang),
+                                     _pick(_PREPS, lang))
     total, acc, cut, best = syllable_count(body), 0, 0, 1e9
     for i in range(1, len(words)):
         acc += syllable_count(words[i - 1])
         tail = total - acc
         score = 0.0 if _BREATH_TAIL[0] <= tail <= _BREATH_TAIL[1] else min(abs(tail - 4), abs(tail - 8))
-        if words[i - 1].rstrip(",").lower() in _WEAK_END:
+        if words[i - 1].rstrip(",").lower() in weak_end:
             score += 5
-        if words[i].lower() in _BREATH_START:
+        if words[i].lower() in breath_start:
             score -= 2
-        if words[i].lower() in _PREPS:
+        if words[i].lower() in preps:
             score += 3
         if acc < 3 or tail < 3:
             score += 4
@@ -207,7 +265,8 @@ def internal_breath(line: str) -> str:
     return " ".join(words[:cut]).rstrip(",") + ", " + " ".join(words[cut:]) + end
 
 
-def split_long_bars(lines: list[str], max_syllables: int = YUE_MAX_SYLLABLES) -> list[str]:
+def split_long_bars(lines: list[str], max_syllables: int = YUE_MAX_SYLLABLES,
+                    lang: str = "it") -> list[str]:
     """Halve bars over ``max_syllables`` at a word boundary near the mid-syllable
     point (preferring an existing comma). The first half ends with ``,`` (a
     continuation breath), the second keeps the bar's rhyming end word.
@@ -222,6 +281,7 @@ def split_long_bars(lines: list[str], max_syllables: int = YUE_MAX_SYLLABLES) ->
         if len(words) < 3 or syllable_count(body) <= max_syllables:
             out.append(line)
             continue
+        weak_end, weak_start = _pick(_WEAK_END, lang), _pick(_WEAK_START, lang)
         half = syllable_count(body) / 2
         cut, best, acc = 1, 1e9, 0
         for i in range(1, len(words)):
@@ -229,9 +289,9 @@ def split_long_bars(lines: list[str], max_syllables: int = YUE_MAX_SYLLABLES) ->
             score = abs(acc - half)
             if words[i - 1].endswith(","):
                 score *= 0.6
-            if words[i - 1].rstrip(",").lower() in _WEAK_END:
+            if words[i - 1].rstrip(",").lower() in weak_end:
                 score *= 4
-            if words[i].lower() in _WEAK_START:
+            if words[i].lower() in weak_start:
                 score *= 2
             if score < best:
                 cut, best = i, score

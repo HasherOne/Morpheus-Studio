@@ -1,4 +1,4 @@
-import { AlertTriangle, AudioWaveform, Cloud, Cpu, Crosshair, Drum, Eye, EyeOff, FileText, Loader2, Mic2, Scissors, ShieldCheck, Upload, Wand2 } from 'lucide-react'
+import { AlertTriangle, AudioWaveform, Cloud, Cpu, Crosshair, Drum, Eye, EyeOff, FileText, Layers, Loader2, Mic2, Scissors, ShieldCheck, Upload, Wand2 } from 'lucide-react'
 import clsx from 'clsx'
 import { useRef, useState } from 'react'
 import { useT } from '../lib/i18n'
@@ -15,7 +15,7 @@ const ENGINES: { id: Engine; node: string; label: string; desc: string; modes: M
 ]
 
 export function ProductionPanel() {
-  const { engineChoice, setEngineChoice, mode, setMode, separateStems, setSeparateStems, qualityGate, setQualityGate, seedInput, setSeedInput, guidance, setGuidance, vocalTemp, setVocalTemp, vocalCot, setVocalCot, execution, setExecution, runpod, setRunpod, generate, activeJob, importFile, project, nodes } =
+  const { engineChoice, setEngineChoice, mode, setMode, separateStems, setSeparateStems, qualityGate, setQualityGate, seedInput, setSeedInput, guidance, setGuidance, vocalTemp, setVocalTemp, vocalCot, setVocalCot, takes, setTakes, execution, setExecution, runpod, setRunpod, generate, activeJob, importFile, project, nodes } =
     useStudio()
   const tr = useT()
   const JOB_LABELS: Record<string, string> = { generate: tr('Generazione'), lyrics: 'AI Lyricist', lyricist_pull: tr('Download modello') }
@@ -216,6 +216,28 @@ export function ProductionPanel() {
               onChange={(e) => setQualityGate(e.target.checked)}
             />
           </label>
+        )}
+
+        {vocalEngine && (
+          <div className="flex items-center justify-between rounded-lg border border-edge bg-abyss px-2.5 py-2 text-xs">
+            <span className="flex items-center gap-2">
+              <Layers size={13} className="text-cyber" />
+              <span>
+                {tr('Take')}
+                <div className="text-[10px] text-mist">{tr('N take su seed diversi · Whisper sceglie il migliore')}</div>
+              </span>
+            </span>
+            <select
+              value={takes}
+              onChange={(e) => setTakes(Number(e.target.value))}
+              className="rounded border border-edge bg-abyss px-1.5 py-0.5 text-[11px] text-slate-200 outline-none"
+              title={tr('Best-of-N: genera N take e tiene quella con più parole riconosciute')}
+            >
+              <option value={1}>1</option>
+              <option value={3}>3</option>
+              <option value={5}>5</option>
+            </select>
+          </div>
         )}
 
         {engineChoice === 'yue' && vocalEngine && (

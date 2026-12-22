@@ -131,23 +131,61 @@ def clean_line(line: str, keep_apostrophes: bool = False) -> list[str]:
 RESPELL = {"": lambda b: b, "stress": italian_stress, "phonetic": italian_to_phonetic}
 
 
-_VOW = set("aeiouàèéìíîòóùú")
+_VOWELS = {
+    "it": set("aeiouàèéìíîòóùú"),
+    "en": set("aeiouy"),
+    "fr": set("aeiouyàâäéèêëîïôöùûü"),
+}
 _WEAK = set("iu")  # unaccented glide partners
 _ONSETS = {
-    "bl", "br", "ch", "cl", "cr", "dr", "fl", "fr", "gh", "gl", "gn", "gr",
-    "pl", "pr", "ps", "tr", "vr",
-    "sb", "sc", "sd", "sf", "sg", "sl", "sm", "sn", "sp", "st", "sv",
-    "sbr", "scr", "sdr", "sfr", "sgl", "sgr", "spl", "spr", "str",
+    "it": {
+        "bl", "br", "ch", "cl", "cr", "dr", "fl", "fr", "gh", "gl", "gn", "gr",
+        "pl", "pr", "ps", "tr", "vr",
+        "sb", "sc", "sd", "sf", "sg", "sl", "sm", "sn", "sp", "st", "sv",
+        "sbr", "scr", "sdr", "sfr", "sgl", "sgr", "spl", "spr", "str",
+    },
+    "en": {
+        "bl", "br", "ch", "cl", "cr", "dr", "dw", "fl", "fr", "gh", "gl", "gn",
+        "gr", "kn", "ph", "pl", "pr", "qu", "rh", "sc", "sch", "scr", "sh", "shr",
+        "sk", "sl", "sm", "sn", "sp", "spl", "spr", "squ", "st", "str", "sw",
+        "th", "thr", "tr", "tw", "wh", "wr",
+    },
+    "fr": {
+        "bl", "br", "ch", "cl", "cr", "dr", "fl", "fr", "gl", "gn", "gr",
+        "pl", "pr", "qu", "tr", "vr",
+        "sp", "st", "sc", "spl", "spr", "str", "scr",
+    },
 }
+_MUTE_E = {"en", "fr"}  # word-final silent -e merges into the last syllable
+# English keeps digraphs (ea, ou, ai...) as one nucleus; only true hiatus splits.
+_EN_HIATUS = {"aa", "ae", "ao", "eo", "ia", "io", "iu", "oe"}
+_EN_SUFFIX = ("ing", "edly", "ed", "ness", "less", "ful", "ly", "ment", "tion", "sion", "es")
 
 
-def _syllables(word: str) -> list[str]:
-    """Rough Italian syllabification for vocal hints: ``lotta -> [lot, ta]``,
-    ``bruciano -> [bru, cia, no]``. Vowel runs stay one nucleus while a glide partner
-    (unaccented i/u) is present; consonant clusters prefer a valid word-onset on the right."""
+def _split_vowels(lang: str, a: str, b: str) -> bool:
+    """Whether the vowel pair ``a+b`` inside a run starts a new syllable."""
+    if lang == "fr":
+        return False  # French vowel clusters stay one nucleus (ou, ai, ie...)
+    if lang == "en":
+        return a + b in _EN_HIATUS
+    return a not in _WEAK and b not in _WEAK
+
+
+def _syllables(word: str, lang: str = "it") -> list[str]:
+    """Rough syllabification for vocal hints: Italian ``lotta -> [lot, ta]`` and
+    ``bruciano -> [bru, cia, no]``; English keeps digraphs, prefers suffix cuts
+    (``fighting -> [fight, ing]``) and drops the silent -e; French keeps vowel
+    clusters and drops the mute -e."""
+    w = word.lower()
+    if lang == "en":
+        for suf in _EN_SUFFIX:
+            stem = w[:-len(suf)]
+            if w.endswith(suf) and len(stem) >= 3 and any(c in _VOWELS["en"] for c in stem):
+                return [stem, suf]
+    vow, onsets = _VOWELS.get(lang, _VOWELS["it"]), _ONSETS.get(lang, _ONSETS["it"])
     tokens: list[tuple[bool, str]] = []
-    for ch in word.lower():
-        v = ch in _VOW
+    for ch in w:
+        v = ch in vow
         if tokens and tokens[-1][0] == v:
             tokens[-1] = (v, tokens[-1][1] + ch)
         else:
@@ -159,7 +197,7 @@ def _syllables(word: str) -> list[str]:
             continue
         start = 0
         for j in range(1, len(run)):
-            if run[j - 1] not in _WEAK and run[j] not in _WEAK:
+            if _split_vowels(lang, run[j - 1], run[j]):
                 expanded.append((True, run[start:j]))
                 start = j
         expanded.append((True, run[start:]))
@@ -170,7 +208,7 @@ def _syllables(word: str) -> list[str]:
             syl.append(pending + tok)
             pending = ""
         elif syl:
-            onset = next((k for k in (3, 2) if tok[-k:] in _ONSETS), 1)
+            onset = next((k for k in (3, 2) if tok[-k:] in onsets), 1)
             syl[-1] += tok[:-onset]
             pending = tok[-onset:]
         else:
@@ -179,17 +217,22 @@ def _syllables(word: str) -> list[str]:
         syl[-1] += pending
     elif pending:
         syl = [pending]
+    if lang in _MUTE_E and len(syl) > 1 and re.search(r"[^aeiouyàâäéèêëîïôöùûü]es?$", word.lower()):
+        syl[-2] += syl[-1]
+        syl.pop()
     return syl
 
 
-def anchor_pause(lines: list[str]) -> list[str]:
+def anchor_pause(lines: list[str], lang: str = "it") -> list[str]:
     """Syllable-hyphenate the last word of ``,``-suspended bars so the model articulates
     it instead of dragging the final vowel across the pause (``lòtta,`` -> ``lòt-ta,``)."""
     out = []
+    accented = "àèéìòù" if lang == "it" else ""
     for line in lines:
         if line.endswith(","):
             head, _, last = line[:-1].rpartition(" ")
-            syll = [s for part in last.split("-") for s in _syllables(part)]
+            syll = ([] if any(c in last for c in accented)
+                    else [s for part in last.split("-") for s in _syllables(part, lang)])
             if len(syll) > 1:
                 joined = "-".join(syll)
                 if last[:1].isupper():

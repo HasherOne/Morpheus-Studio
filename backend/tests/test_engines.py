@@ -363,6 +363,43 @@ class MiniMaxTests(unittest.TestCase):
         self.assertEqual(len(calls), 2)  # node name + the single generate call
         self.assertEqual(audio.shape, (2, 1000))
 
+    def test_best_of_takes_picks_the_highest_whisper_coverage(self):
+        seeds: list[int] = []
+        scores = iter([0.60, 0.90, 0.40])
+
+        class Node:
+            def generate(self, req, prog):
+                seeds.append(req["seed"])
+                return np.full((2, 1000), req["seed"], np.float32), 1000
+
+        class Manager:
+            def set_stage(self, _):
+                pass
+
+            def activate(self, name):
+                class Ctx:
+                    async def __aenter__(self):
+                        return Node()
+
+                    async def __aexit__(self, *exc):
+                        pass
+                return Ctx()
+
+        def fake_gate(path, lyrics, lang):
+            return {"ok": True, "coverage": next(scores), "loop": False, "transcript": ""}
+
+        import tempfile
+        p = pipeline.plan("yue", "full", project(), 7)
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(pipeline, "memory_manager", Manager()), \
+                patch.object(pipeline, "verify_vocal_quality", fake_gate):
+            audio, sr = asyncio.run(
+                pipeline.generate_mix(p, SETTINGS, tmp, lambda f, m: None, takes=3))
+        self.assertEqual(seeds, [7, 8, 9])
+        self.assertEqual(audio[0, 0], 8)          # take 2 (seed 8) won the rerank
+        self.assertEqual(p.take_seed, 8)
+        self.assertEqual(p.take_scores, [0.6, 0.9, 0.4])
+
 
 class StitchTests(unittest.TestCase):
     def test_crossfade_keeps_everything_but_the_overlap(self):

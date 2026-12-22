@@ -99,6 +99,9 @@ const EN: Record<string, string> = {
   'YuE2: più basso = più fedele al testo, più alto = più libero':
     'YuE2: lower = more faithful to the lyrics, higher = freer',
   'Piano melodico': 'Melodic plan',
+  'Take': 'Takes',
+  'N take su seed diversi · Whisper sceglie il migliore': 'N takes on different seeds · Whisper picks the best',
+  'Best-of-N: genera N take e tiene quella con più parole riconosciute': 'Best-of-N: generates N takes and keeps the one with the most words recognized',
   'YuE2: cosa pianifica il modello prima di cantare (melody può stabilizzare il groove)':
     'YuE2: what the model plans before singing (melody may stabilize the groove)',
   'Solo melodia': 'Melody only',
@@ -241,6 +244,9 @@ const FR: Record<string, string> = {
   'YuE2: più basso = più fedele al testo, più alto = più libero':
     'YuE2 : plus bas = plus fidèle aux paroles, plus haut = plus libre',
   'Piano melodico': 'Plan mélodique',
+  'Take': 'Prises',
+  'N take su seed diversi · Whisper sceglie il migliore': 'N prises sur seeds différents · Whisper choisit la meilleure',
+  'Best-of-N: genera N take e tiene quella con più parole riconosciute': 'Best-of-N : génère N prises et garde celle avec le plus de mots reconnus',
   'YuE2: cosa pianifica il modello prima di cantare (melody può stabilizzare il groove)':
     'YuE2 : ce que le modèle planifie avant de chanter (melody peut stabiliser le groove)',
   'Solo melodia': 'Mélodie seule',

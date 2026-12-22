@@ -53,6 +53,8 @@ class GenerateRequest(BaseModel):
     # YuE2 chain-of-thought plan: "full" plans melody+lyrics, "melody" only the
     # melodic structure, "off" skips planning (None = engine default).
     vocal_cot: Literal["full", "melody", "off"] | None = None
+    # Best-of-N: generate N vocal takes (seeds, seed+1, ...) and whisper-rerank them.
+    takes: int = Field(1, ge=1, le=5)
     lyricist_model: str | None = Field(None, max_length=120)
     # "Cloud (RunPod)": generation on a remote serverless endpoint at full precision;
     # credentials from the request, RUNPOD_ENDPOINT_URL/RUNPOD_API_KEY env as fallback

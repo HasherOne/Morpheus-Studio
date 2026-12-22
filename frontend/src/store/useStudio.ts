@@ -57,6 +57,7 @@ interface StudioState {
   guidance: number
   vocalTemp: number
   vocalCot: 'auto' | 'full' | 'melody' | 'off'
+  takes: number
   execution: Execution
   runpod: RunPodCreds
   activeJob: Job | null
@@ -84,6 +85,7 @@ interface StudioState {
   setGuidance: (v: number) => void
   setVocalTemp: (v: number) => void
   setVocalCot: (v: 'auto' | 'full' | 'melody' | 'off') => void
+  setTakes: (v: number) => void
   setExecution: (v: Execution) => void
   setRunpod: (patch: Partial<RunPodCreds>) => void
 
@@ -292,6 +294,7 @@ export const useStudio = create<StudioState>((set, get) => {
     guidance: 1.0,
     vocalTemp: 0.95,
     vocalCot: 'auto',
+    takes: 1,
     execution: 'local',
     runpod: { url: '', key: '' },
     activeJob: null,
@@ -383,6 +386,7 @@ export const useStudio = create<StudioState>((set, get) => {
     setGuidance: (guidance: number) => set({ guidance }),
     setVocalTemp: (vocalTemp: number) => set({ vocalTemp }),
     setVocalCot: (vocalCot: 'auto' | 'full' | 'melody' | 'off') => set({ vocalCot }),
+    setTakes: (takes: number) => set({ takes }),
     setExecution: (execution: Execution) => {
       set({ execution })
       localStorage.setItem('morpheus:execution', execution)
@@ -427,7 +431,7 @@ export const useStudio = create<StudioState>((set, get) => {
       if (!p) p = await get().newProject()
       try {
         get().pause()
-        const { engineChoice, mode, separateStems, qualityGate, seedInput, settings, lyricOpts, execution, runpod, guidance, vocalTemp, vocalCot } = get()
+        const { engineChoice, mode, separateStems, qualityGate, seedInput, settings, lyricOpts, execution, runpod, guidance, vocalTemp, vocalCot, takes } = get()
         const vocal = mode === 'full' && engineChoice !== 'test_synth'
         const sections = get().project?.lyrics.sections ?? []
         const job = await api.generate(p.id, {
@@ -441,6 +445,7 @@ export const useStudio = create<StudioState>((set, get) => {
           ...(engineChoice === 'yue' && guidance > 1 && { guidance }),
           ...(engineChoice === 'yue' && vocalTemp !== 0.95 && { vocal_temperature: vocalTemp }),
           ...(engineChoice === 'yue' && vocalCot !== 'auto' && { vocal_cot: vocalCot }),
+          ...(vocal && takes > 1 && { takes }),
           ...(execution === 'cloud' && {
             runpod_endpoint_url: runpod.url.trim(),
             runpod_api_key: runpod.key.trim(),

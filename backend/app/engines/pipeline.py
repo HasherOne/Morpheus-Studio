@@ -55,6 +55,9 @@ class Plan:
     guidance: float | None = None
     vocal_temperature: float | None = None
     vocal_cot: str | None = None
+    # Filled by best-of-N reranking: coverage score per take and the winning seed.
+    take_scores: list[float] | None = None
+    take_seed: int | None = None
 
 
 def plan(engine: str, mode: str, project: dict[str, Any], seed: int,
@@ -234,11 +237,66 @@ class _CloudEngine:
         return asyncio.run(runpod_client.generate_audio(self.cfg, payload, self.out_dir, prog))
 
 
+async def _best_of_takes(p: Plan, settings: dict[str, Any], out_dir: str,
+                         update: Update, takes: int,
+                         runpod: runpod_client.RunPodConfig | None) -> tuple[np.ndarray, int]:
+    """Generate ``takes`` candidates on seeds ``p.seed + i``, whisper-score each on CPU
+    and keep the take with the best lyric coverage (loops penalized). RunPod takes
+    run as parallel jobs; local takes queue inside the single activated node."""
+    lo, hi = 0.05, 0.55
+    span = (hi - lo) / takes
+    candidates: list[tuple[np.ndarray, int]] = []
+    if runpod is not None:
+        update(lo, f"Best-of-{takes} · {takes} job in parallelo su RunPod")
+
+        async def one(i: int) -> tuple[np.ndarray, int]:
+            return await runpod_client.generate_audio(
+                runpod, runpod_request(p, settings, seed=p.seed + i), out_dir,
+                _scaled(update, lo + i * span, lo + (i + 1) * span))
+
+        candidates = list(await asyncio.gather(*(one(i) for i in range(takes))))
+    else:
+        node_name = ENGINE_NODES[p.engine]
+        update(lo, f"risveglio nodo {node_name} · Best-of-{takes}")
+        async with memory_manager.activate(node_name) as node:
+            for i in range(takes):
+                update(lo + i * span, f"Best-of-{takes} · take {i + 1}/{takes} (seed {p.seed + i})")
+                candidates.append(await run_in_threadpool(
+                    node.generate, worker_request(p, settings, out_dir, seed=p.seed + i),
+                    _scaled(update, lo + i * span, lo + (i + 1) * span)))
+    prog = _scaled(update, hi, 0.58)
+    scores: list[float] = []
+    for i, (audio, sr) in enumerate(candidates):
+        path = Path(out_dir) / f"take{i + 1}.wav"
+        await run_in_threadpool(sf.write, str(path), audio.T, sr)
+        try:
+            rep = await run_in_threadpool(verify_vocal_quality, path, p.lyrics, p.language)
+            score = rep["coverage"] - (0.5 if rep["loop"] else 0.0)
+            scores.append(score)
+            prog((i + 1) / takes,
+                 f"Best-of-{takes} · take {i + 1}: {rep['coverage']:.0%} parole"
+                 + (" (loop)" if rep["loop"] else ""))
+        except Exception:
+            scores.append(-1.0)
+        finally:
+            path.unlink(missing_ok=True)
+    best = max(range(takes), key=lambda i: scores[i])
+    p.take_scores = [round(s, 3) for s in scores]
+    p.take_seed = p.seed + best
+    update(0.58, f"Best-of-{takes} · scelto take {best + 1} "
+                 f"(seed {p.take_seed}, {max(scores):.0%} parole)")
+    return candidates[best]
+
+
 async def generate_mix(p: Plan, settings: dict[str, Any], out_dir: str,
                        update: Update, quality_gate: bool = False,
-                       runpod: runpod_client.RunPodConfig | None = None) -> tuple[np.ndarray, int]:
+                       runpod: runpod_client.RunPodConfig | None = None,
+                       takes: int = 1) -> tuple[np.ndarray, int]:
     """GPU phase 1: local engine node, or the RunPod endpoint when ``runpod`` is set."""
     prog = _scaled(update, 0.05, 0.58)
+    if p.lyrics and takes > 1:
+        audio, sr = await _best_of_takes(p, settings, out_dir, update, takes, runpod)
+        return stitch.fade_out(audio, sr), sr
     if runpod is not None:
         update(0.03, "invio job a RunPod")
         audio, sr = await runpod_client.generate_audio(
@@ -273,9 +331,10 @@ async def split_stems(audio: np.ndarray, sr: int, update: Update) -> dict[str, n
 async def produce(p: Plan, settings: dict[str, Any], out_dir: str, update: Update,
                   separate: bool, save_mix: Callable[[np.ndarray], Awaitable[None]],
                   quality_gate: bool = False,
-                  runpod: runpod_client.RunPodConfig | None = None) -> dict[str, np.ndarray]:
+                  runpod: runpod_client.RunPodConfig | None = None,
+                  takes: int = 1) -> dict[str, np.ndarray]:
     """Full chain; the raw mix is saved before separation so it is never lost."""
-    audio, sr = await generate_mix(p, settings, out_dir, update, quality_gate, runpod)
+    audio, sr = await generate_mix(p, settings, out_dir, update, quality_gate, runpod, takes)
     mix = to_timeline(audio, sr)
     await save_mix(mix)
     if not separate:

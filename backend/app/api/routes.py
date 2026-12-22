@@ -346,7 +346,7 @@ def _submit_ai_generation(p: dict, req: GenerateRequest) -> dict:
                 update(0.03, phonetic_note)
         stems = await pipeline.produce(engine_plan, engine_src["settings"], out_dir, update,
                                        req.separate_stems, save_mix, quality_gate=req.quality_gate,
-                                       runpod=runpod_cfg)
+                                       runpod=runpod_cfg, takes=req.takes)
         memory_manager.set_stage("writing 24-bit stems")
         jobs.update(job, 0.93, "scrittura stem 24-bit nella timeline")
         await run_in_threadpool(projects.write_stems, p, stems, req.engine, take)
@@ -359,6 +359,7 @@ def _submit_ai_generation(p: dict, req: GenerateRequest) -> dict:
             "seconds": round(len(next(iter(stems.values()))) / config.SAMPLE_RATE, 2),
             "vocals_from_lyricist": bool(plan.lyrics), "peak_vram_gb": peaks,
             "engine_lyrics": engine_plan.lyrics, "phonetic": phonetic_note,
+            "take_scores": engine_plan.take_scores, "take_seed": engine_plan.take_seed,
         })
         projects.save(p)
         return {"project": p, "seed": seed, "peak_vram_gb": peaks}
