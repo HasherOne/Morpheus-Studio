@@ -55,9 +55,9 @@ if os.path.isdir(VOLUME_ROOT):
     os.environ["HF_HOME"] = VOLUME_HF
 
 # Bumped on every handler change so diagnose/output can prove which code ran.
-HANDLER_VERSION = "yue-cfg-11"
+HANDLER_VERSION = "yue-temp-12"
 # YuE2 semantic codec: ~25 audio tokens per second of audio.
-YUE_TOKENS_PER_S, YUE_TAIL_S, YUE_MAX_TOKENS = 25, 6.0, 20000
+YUE_TOKENS_PER_S, YUE_TAIL_S, YUE_MAX_TOKENS = 25, 4.0, 20000
 YUE_SAMPLING = {"temperature": 0.95, "top_p": 0.92, "repetition_penalty": 1.12}
 MINIMAX_MAX_S, MUSICGEN_WINDOW_S, MUSICGEN_CONTEXT_S, MUSICGEN_FRAME_RATE = 300.0, 30.0, 10.0, 50
 # RunPod drops oversized job outputs (~10 MB): past this size the audio goes to
@@ -206,9 +206,12 @@ def _render_yue(pipe, inp: dict, progress: Progress):
         base, span, label = _YUE_STAGES.get(stage, (0.1, 0.3, stage))
         progress(base + span * done / max(1, total), f"YuE2 · {label} {done}/{total}")
 
+    sampling = _semantic_budget(inp.get("duration"))
+    if inp.get("temperature"):
+        sampling["temperature"] = float(inp["temperature"])
     extra = {"cfg_scale": float(inp["guidance"])} if inp.get("guidance") else {}
     song = pipe(style=inp["prompt"], lyrics=inp.get("lyrics") or "", seed=int(inp["seed"]),
-                semantic_sampling=_semantic_budget(inp.get("duration")),
+                semantic_sampling=sampling,
                 on_progress=on_progress, **extra)
     return np.asarray(song.audio, dtype=np.float32), int(song.sample_rate)
 

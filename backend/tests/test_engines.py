@@ -160,12 +160,15 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(pipeline.worker_request(yue, SETTINGS, "/tmp")["duration"], yue.seconds)
 
     def test_guidance_flows_into_worker_and_runpod_payloads(self):
-        yue = pipeline.plan("yue", "full", project(), 1, guidance=1.8)
+        yue = pipeline.plan("yue", "full", project(), 1, guidance=1.8, vocal_temperature=0.85)
         self.assertEqual(pipeline.worker_request(yue, SETTINGS, "/tmp")["guidance"], 1.8)
+        self.assertEqual(pipeline.worker_request(yue, SETTINGS, "/tmp")["temperature"], 0.85)
         self.assertEqual(pipeline.runpod_request(yue, SETTINGS)["guidance"], 1.8)
+        self.assertEqual(pipeline.runpod_request(yue, SETTINGS)["temperature"], 0.85)
         plain = pipeline.plan("yue", "full", project(), 1)
         self.assertNotIn("guidance", pipeline.worker_request(plain, SETTINGS, "/tmp"))
         self.assertNotIn("guidance", pipeline.runpod_request(plain, SETTINGS))
+        self.assertNotIn("temperature", pipeline.runpod_request(plain, SETTINGS))
 
     def test_yue_line_seconds_is_two_bars_never_below_floor(self):
         self.assertAlmostEqual(prompts.yue_line_seconds(142), 3.38, places=2)

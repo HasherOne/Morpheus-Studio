@@ -15,7 +15,7 @@ const ENGINES: { id: Engine; node: string; label: string; desc: string; modes: M
 ]
 
 export function ProductionPanel() {
-  const { engineChoice, setEngineChoice, mode, setMode, separateStems, setSeparateStems, qualityGate, setQualityGate, seedInput, setSeedInput, guidance, setGuidance, execution, setExecution, runpod, setRunpod, generate, activeJob, importFile, project, nodes } =
+  const { engineChoice, setEngineChoice, mode, setMode, separateStems, setSeparateStems, qualityGate, setQualityGate, seedInput, setSeedInput, guidance, setGuidance, vocalTemp, setVocalTemp, execution, setExecution, runpod, setRunpod, generate, activeJob, importFile, project, nodes } =
     useStudio()
   const tr = useT()
   const JOB_LABELS: Record<string, string> = { generate: tr('Generazione'), lyrics: 'AI Lyricist', lyricist_pull: tr('Download modello') }
@@ -234,6 +234,17 @@ export function ProductionPanel() {
               title={tr('YuE2: più alto = il modello segue il testo invece di improvvisare (generazione più lenta)')}
             />
             <div className="text-[10px] text-mist">{tr('Più alto = segue il testo invece di improvvisare (più lento)')}</div>
+            <div className="mt-2 flex items-center justify-between text-xs">
+              <span>{tr('Creatività voce')}</span>
+              <span className="font-mono text-[11px] text-cyber-soft">{vocalTemp.toFixed(2)}</span>
+            </div>
+            <input
+              type="range" min={0.75} max={1.05} step={0.01} value={vocalTemp}
+              onChange={(e) => setVocalTemp(Number(e.target.value))}
+              className="mt-1.5 w-full accent-[#b14bff]"
+              title={tr('YuE2: più basso = più fedele al testo, più alto = più libero')}
+            />
+            <div className="text-[10px] text-mist">{tr('Più basso = più fedele al testo, più alto = più libero')}</div>
           </div>
         )}
 

@@ -93,6 +93,11 @@ const EN: Record<string, string> = {
     'Higher = follows the lyrics instead of improvising (slower)',
   'YuE2: più alto = il modello segue il testo invece di improvvisare (generazione più lenta)':
     'YuE2: higher = model follows the lyrics instead of improvising (slower generation)',
+  'Creatività voce': 'Vocal creativity',
+  'Più basso = più fedele al testo, più alto = più libero':
+    'Lower = more faithful to the lyrics, higher = freer',
+  'YuE2: più basso = più fedele al testo, più alto = più libero':
+    'YuE2: lower = more faithful to the lyrics, higher = freer',
   'vuoto = casuale': 'empty = random',
   'Usa ultimo': 'Use last',
   "Usa il seed dell'ultimo render": "Use the last render's seed",
@@ -225,6 +230,11 @@ const FR: Record<string, string> = {
     'Plus haut = suit les paroles au lieu d\'improviser (plus lent)',
   'YuE2: più alto = il modello segue il testo invece di improvvisare (generazione più lenta)':
     'YuE2 : plus haut = le modèle suit les paroles au lieu d\'improviser (génération plus lente)',
+  'Creatività voce': 'Créativité vocale',
+  'Più basso = più fedele al testo, più alto = più libero':
+    'Plus bas = plus fidèle aux paroles, plus haut = plus libre',
+  'YuE2: più basso = più fedele al testo, più alto = più libero':
+    'YuE2 : plus bas = plus fidèle aux paroles, plus haut = plus libre',
   'vuoto = casuale': 'vide = aléatoire',
   'Usa ultimo': 'Dernier',
   "Usa il seed dell'ultimo render": 'Utiliser le seed du dernier rendu',

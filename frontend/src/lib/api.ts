@@ -73,6 +73,7 @@ export const api = {
       phonetic_ai?: boolean
       quality_gate?: boolean
       guidance?: number
+      vocal_temperature?: number
       lyricist_model?: string | null
       execution?: 'local' | 'cloud'
       runpod_endpoint_url?: string

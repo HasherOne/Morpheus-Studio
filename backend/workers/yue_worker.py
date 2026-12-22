@@ -18,7 +18,7 @@ QUANT = os.environ.get("MORPHEUS_YUE_QUANT", "fp8")
 BUDGET = float(os.environ.get("MORPHEUS_VRAM_PEAK_GB", "14"))
 TOKENS_PER_SECOND = 25  # YuE2 semantic codec: 48 kHz / 1920-sample VAE frames
 MAX_TOKENS = 20000  # YuE2 context is 24576 tokens, lyrics/style prefix included
-TAIL_S = 6.0  # extra room after the planned length so the last beat can ring out (more = spoken filler)
+TAIL_S = 4.0  # extra room after the planned length so the last beat can ring out (more = spoken filler)
 FADE_S = 4.0
 # Semantic (audio-token) sampling, overriding YuE2's 1.0 / 0.95 / 1.2 defaults: a softer repetition
 # penalty and a tighter nucleus stop the "scratch" stutter on syllables without dropping words.
@@ -70,9 +70,12 @@ def run(pipe, req: dict) -> dict:
         proto.progress(base + span * done / max(1, total), f"{label} {done}/{total}")
 
     proto.progress(0.1, "YuE2 · composizione melodia e testo")
+    sampling = semantic_budget(req.get("duration"))
+    if req.get("temperature"):
+        sampling["temperature"] = float(req["temperature"])
     extra = {"cfg_scale": float(req["guidance"])} if req.get("guidance") else {}
     song = pipe(style=req["caption"], lyrics=req["lyrics"], seed=int(req["seed"]),
-                semantic_sampling=semantic_budget(req.get("duration")), on_progress=on_progress,
+                semantic_sampling=sampling, on_progress=on_progress,
                 **extra)
     song.audio = fade_out(song.audio, song.sample_rate)
     path = song.save(out / "yue2_song.wav")
