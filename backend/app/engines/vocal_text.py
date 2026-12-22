@@ -255,8 +255,15 @@ def voice_lines(text: str, respell: str = "", keep_apostrophes: bool = False) ->
 
     AABB couplet phrasing: the first bar of each couplet ends with ``,`` (suspension,
     the rhyme is still open) and the second with ``.`` (closure on the rhyming word);
-    a trailing unpaired bar closes with ``.``."""
-    bars = [b for line in text.splitlines() for b in clean_line(line, keep_apostrophes)]
+    a trailing unpaired bar closes with ``.``. An ending the writer already placed
+    (``,`` ``.`` ``!`` ``?`` ``...``) always wins over the arc."""
+    bars: list[tuple[str, str]] = []
+    for raw in text.splitlines():
+        r = raw.rstrip()
+        tail = "..." if r.endswith("...") else (r[-1:] if r[-1:] in ",.!?" else "")
+        parts = clean_line(raw, keep_apostrophes)
+        for j, b in enumerate(parts):
+            bars.append((RESPELL[respell](b), tail if j == len(parts) - 1 else ""))
     last = len(bars) - 1
-    return [f"{RESPELL[respell](b)}{'.' if i == last or i % 2 else ','}"
-            for i, b in enumerate(bars)]
+    return [f"{b}{end or ('.' if i == last or i % 2 else ',')}"
+            for i, (b, end) in enumerate(bars)]

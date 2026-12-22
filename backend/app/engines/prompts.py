@@ -91,7 +91,7 @@ def breathe_between_sections(tags: list[str], lines: list[list[str]]) -> None:
     a held breath that separates intro/verse/chorus/outro instead of running them together."""
     sung = [i for i, block in enumerate(lines) if block]
     for i in sung[:-1]:
-        lines[i][-1] = lines[i][-1].rstrip(".,…") + "..."
+        lines[i][-1] = lines[i][-1].rstrip(".,…!?") + "..."
 
 
 def tagged_lyrics(project: dict[str, Any], engine: str = "ace_step") -> str:
@@ -238,8 +238,12 @@ def internal_breath(line: str, lang: str = "it") -> str:
     (4-8 syllables): "della mia anima, perdutamente". Prefers the latest boundary
     after a content word and before relative/adverbial starters; never after a
     function word or before a preposition. Bars already carrying a comma keep it."""
-    end = line[-1] if line[-1:] in ",." else ""
-    body = line[:-1] if end else line
+    if line.endswith("..."):
+        end, body = "...", line[:-3]
+    elif line[-1:] in ",.!?":
+        end, body = line[-1], line[:-1]
+    else:
+        end, body = "", line
     words = body.split()
     if len(words) < 4 or "," in body or syllable_count(body) <= _BREATH_MIN_SYLLABLES:
         return line
@@ -275,26 +279,32 @@ def split_long_bars(lines: list[str], max_syllables: int = YUE_MAX_SYLLABLES,
     penalized hard: the model completes them with invented words."""
     out: list[str] = []
     for line in lines:
-        end = line[-1] if line[-1:] in ",." else "."
-        body = line.rstrip(" .,…")
+        if line.endswith("..."):
+            end, body = "...", line[:-3]
+        elif line[-1:] in ",.!?":
+            end, body = line[-1], line[:-1]
+        else:
+            end, body = ".", line.rstrip(" .,…")
         words = body.split()
         if len(words) < 3 or syllable_count(body) <= max_syllables:
             out.append(line)
             continue
         weak_end, weak_start = _pick(_WEAK_END, lang), _pick(_WEAK_START, lang)
-        half = syllable_count(body) / 2
-        cut, best, acc = 1, 1e9, 0
-        for i in range(1, len(words)):
-            acc += syllable_count(words[i - 1])
-            score = abs(acc - half)
-            if words[i - 1].endswith(","):
-                score *= 0.6
-            if words[i - 1].rstrip(",").lower() in weak_end:
-                score *= 4
-            if words[i].lower() in weak_start:
-                score *= 2
-            if score < best:
-                cut, best = i, score
+        commas = [i for i in range(1, len(words)) if words[i - 1].endswith(",")]
+        if commas:
+            cut = commas[-1]  # the writer's comma marks the breath: split there
+        else:
+            half = syllable_count(body) / 2
+            cut, best, acc = 1, 1e9, 0
+            for i in range(1, len(words)):
+                acc += syllable_count(words[i - 1])
+                score = abs(acc - half)
+                if words[i - 1].rstrip(",").lower() in weak_end:
+                    score *= 4
+                if words[i].lower() in weak_start:
+                    score *= 2
+                if score < best:
+                    cut, best = i, score
         out.append(" ".join(words[:cut]).rstrip(",") + ",")
         out.append(" ".join(words[cut:]).rstrip(".,") + end)
     return out

@@ -114,11 +114,14 @@ export function internalBreath(bar: string, lang = 'it'): string {
 export function cleanForVoice(text: string, lang: string = 'it'): string {
   const out = text.split('\n')
   const idx: number[] = []
+  const tails = new Map<number, string>()
   out.forEach((line, i) => {
     if (!line.trim()) {
       out[i] = ''
       return
     }
+    const r = line.trim()
+    tails.set(i, r.endsWith('...') ? '...' : ('.!?,'.includes(r.slice(-1)) ? r.slice(-1) : ''))
     const bar = line.replace(ADLIB_RE, ' ').replace(/\s*[!?]{2,}/g, '.').replace(/\s+/g, ' ').replace(/[\s,.;:!?…-]+$/, '').trim()
     if (bar) {
       idx.push(i)
@@ -128,7 +131,8 @@ export function cleanForVoice(text: string, lang: string = 'it'): string {
     }
   })
   idx.forEach((lineIdx, i) => {
-    out[lineIdx] += i === idx.length - 1 || i % 2 ? '.' : ','
+    const tail = tails.get(lineIdx) ?? ''
+    out[lineIdx] += tail || (i === idx.length - 1 || i % 2 ? '.' : ',')
   })
   return out.join('\n')
 }
